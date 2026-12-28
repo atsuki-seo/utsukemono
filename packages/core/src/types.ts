@@ -1,0 +1,89 @@
+export type RoomStatus = 'waiting' | 'playing' | 'finished';
+
+export type PhaseId = 'night' | 'day' | 'vote';
+
+export type PlayerId = string;
+
+export type RoleId = string;
+
+export type FactionId = string;
+
+export type TieVotePolicy =
+  | 'noExecutionOnTie'
+  | 'randomAmongTied'
+  | 'revoteThenRandom';
+
+export type RulePackSettings = {
+  seerActsOnFirstNight: boolean;
+  tieVotePolicy: TieVotePolicy;
+};
+
+export type RoleDefinition = {
+  id: RoleId;
+  factionId: FactionId;
+  activePhases: PhaseId[];
+  ui: {
+    label: string;
+    description: string;
+    shortLabel?: string;
+    iconKey?: string;
+  };
+  nightActionKind?: 'protect' | 'kill' | 'divine';
+};
+
+export type NightActionKind = NonNullable<RoleDefinition['nightActionKind']>;
+
+export type WinPredicate = {
+  id: string;
+  factionId: FactionId;
+  description: string;
+};
+
+export type RulePack = {
+  id: string;
+  name: string;
+  factions: { id: FactionId; label: string }[];
+  roles: RoleDefinition[];
+  defaultSettings: RulePackSettings;
+  playPhaseCycle: PhaseId[];
+  nightResolutionOrder: NightActionKind[];
+  winPredicates: WinPredicate[];
+};
+
+export type PlayerPublic = {
+  id: PlayerId;
+  isAlive: boolean;
+};
+
+export type PlayerPrivate = PlayerPublic & {
+  roleId: RoleId;
+};
+
+export type NightActionDraft = {
+  playerId: PlayerId;
+  targetId: PlayerId | null;
+  locked: boolean;
+};
+
+export type VoteDraft = {
+  voterId: PlayerId;
+  targetId: PlayerId | null;
+  locked: boolean;
+};
+
+export type WinnerInfo = {
+  factionId: FactionId;
+  predicateId: string;
+} | null;
+
+export type GameState = {
+  status: RoomStatus;
+  phase: PhaseId | null;
+  day: number;
+  settings: RulePackSettings;
+  rulePackId: string;
+  players: PlayerPrivate[];
+  nightActions: NightActionDraft[];
+  votes: VoteDraft[];
+  winner: WinnerInfo;
+};

@@ -1,0 +1,12 @@
+{
+  "name": "@utsukemono/rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "vitest": "^3.2.4"
+  }
+}

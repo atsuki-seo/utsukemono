@@ -1,0 +1,43 @@
+import { describe, it, beforeEach, afterAll } from 'vitest';
+import {
+  getEnv,
+  resetEnv,
+  seedRoom,
+  authedDb,
+  assertFails,
+  assertSucceeds,
+  doc,
+  setDoc,
+  updateDoc,
+} from './helpers.js';
+
+describe('投票は vote フェーズのみ', () => {
+  beforeEach(async () => {
+    await resetEnv();
+  });
+
+  afterAll(async () => {
+    const e = await getEnv();
+    await e.cleanup();
+  });
+
+  it('昼議論中は voteTarget を書けない', async () => {
+    const e = await getEnv();
+    await seedRoom(e, 'r1', 'host1', { status: 'playing', phase: 'day', day: 1 });
+    await e.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'rooms/r1/players/p1'), {
+        displayName: 'A',
+        color: '#111111',
+        isAlive: true,
+      });
+    });
+    const db = authedDb(e, 'p1');
+    await assertFails(
+      updateDoc(doc(db, 'rooms/r1/players/p1'), { voteTarget: 'p2' }),
+    );
+    await seedRoom(e, 'r1', 'host1', { status: 'playing', phase: 'vote', day: 1 });
+    await assertSucceeds(
+      updateDoc(doc(db, 'rooms/r1/players/p1'), { voteTarget: 'p2' }),
+    );
+  });
+});

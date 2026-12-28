@@ -1,0 +1,13 @@
+{
+  "rulePackId": "RulePack-JP-Standard",
+  "assignments": [
+    { "playerId": "p1", "roleId": "villager" },
+    { "playerId": "p2", "roleId": "werewolf" },
+    { "playerId": "p3", "roleId": "seer" },
+    { "playerId": "p4", "roleId": "bodyguard" }
+  ],
+  "settings": {
+    "seerActsOnFirstNight": true,
+    "tieVotePolicy": "noExecutionOnTie"
+  }
+}

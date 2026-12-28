@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function room(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)).data;
+    }
+
+    function isHost(roomId) {
+      return isSignedIn()
+        && room(roomId).meta.hostPlayerId == request.auth.uid;
+    }
+
+    function isSelf(playerId) {
+      return isSignedIn() && request.auth.uid == playerId;
+    }
+
+    function noPlainRoleFields(data) {
+      return !('role' in data)
+        && !('roleName' in data)
+        && !('roleId' in data);
+    }
+
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.meta.hostPlayerId == request.auth.uid
+        && request.resource.data.status == 'waiting';
+      allow update: if isHost(roomId);
+      allow delete: if isHost(roomId);
+
+      match /players/{playerId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+          && isSelf(playerId)
+          && request.resource.data.displayName is string
+          && request.resource.data.color is string
+          && request.resource.data.isAlive == true
+          && noPlainRoleFields(request.resource.data);
+        allow update: if isSignedIn()
+          && noPlainRoleFields(request.resource.data)
+          && (
+            (isSelf(playerId) && playerSelfUpdate(roomId))
+            || isHost(roomId)
+          );
+        allow delete: if isHost(roomId);
+
+        match /secrets/{docId} {
+          allow read: if isSelf(playerId);
+          allow write: if isHost(roomId) || isSelf(playerId);
+        }
+      }
+
+      match /events/{eventId} {
+        allow read: if isSignedIn();
+        allow create: if isHost(roomId);
+        allow update, delete: if false;
+      }
+    }
+
+    function playerSelfUpdate(roomId) {
+      let phase = room(roomId).phase;
+      let diff = request.resource.data.diff(resource.data).affectedKeys();
+      let onlyNight = diff.hasOnly(['nightAction', 'updatedAt']);
+      let onlyVote = diff.hasOnly(['voteTarget', 'updatedAt']);
+      return resource.data.isAlive == true
+        && (
+          (phase == 'night' && onlyNight)
+          || (phase == 'vote' && onlyVote)
+          || (room(roomId).status == 'waiting'
+            && diff.hasOnly(['displayName', 'color', 'updatedAt']))
+        );
+    }
+  }
+}
