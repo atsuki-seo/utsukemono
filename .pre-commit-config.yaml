@@ -1,0 +1,44 @@
+# Opt-in: pre-commit install && pre-commit install --hook-type pre-push
+# Policy: docs/verification.md
+
+default_language_version:
+  node: "20"
+
+repos:
+  - repo: local
+    hooks:
+      - id: game-core-build
+        name: game rules tier 1 — core build
+        entry: bash -c 'npm run build -w @utsukemono/core'
+        language: system
+        files: ^packages/core/
+        pass_filenames: false
+
+      - id: game-core-test
+        name: game rules tier 2 — core vitest
+        entry: bash -c 'npm run test -w @utsukemono/core'
+        language: system
+        files: ^packages/core/
+        pass_filenames: false
+
+      - id: game-formal-tlc
+        name: game rules tier 3 — TLC
+        entry: scripts/hooks/with-java.sh npm run test:tlc
+        language: system
+        files: ^(formal/|scripts/run-tlc\.sh)
+        pass_filenames: false
+
+      - id: game-policy-rules
+        name: game rules tier 4 — Firestore rules
+        entry: scripts/hooks/with-java.sh npm run test:rules
+        language: system
+        files: ^(firestore\.rules|tests/rules/)
+        pass_filenames: false
+
+      - id: game-oracle-pre-push
+        name: game rules oracle — test:game
+        entry: scripts/hooks/with-java.sh npm run test:game
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false

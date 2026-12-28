@@ -9,6 +9,7 @@ README は入口だけにして、理由つきの判断はここから辿る。
 | [scope.md](scope.md) | スコープ外と **Why not** |
 | [threat-model.md](threat-model.md) | 身内脅威モデル |
 | [development.md](development.md) | テスト・Emulator・ローカル実行 |
+| [verification.md](verification.md) | Game-rules verification policy（tier・CI・hooks） |
 | [deploy.md](deploy.md) | 本番 Firebase へのデプロイ |
 
 リポジトリ構成: `packages/core`（純関数エンジン）、`apps/web`（UI）、`firestore.rules`、`tests/rules`・`tests/integration`。

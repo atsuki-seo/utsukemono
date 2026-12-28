@@ -1,0 +1,39 @@
+---
+description: Game-rules assurance tiers, oracle commands, and scope limits
+globs: packages/core/**,formal/**,firestore.rules,tests/rules/**,package.json,scripts/run-tlc.sh
+alwaysApply: false
+---
+
+# Game-rules verification
+
+Canonical policy: [docs/verification.md](docs/verification.md).
+
+## Oracle
+
+Before finishing work on game logic or policy, run the tiers that apply:
+
+| Change under | Required commands |
+|--------------|-------------------|
+| `packages/core/**` | `npm run build -w @utsukemono/core` then `npm run test -w @utsukemono/core` |
+| `formal/**` or `scripts/run-tlc.sh` | `npm run test:tlc` |
+| `firestore.rules` or `tests/rules/**` | `npm run test:rules` (see also `firestore-rules.mdc`) |
+| Phase / win / invariant logic in core | Update `formal/GamePhase.tla` in the same change set; run `npm run test:tlc` |
+
+When multiple rows apply, run each listed command (or `npm run test:game` once).
+
+## Formal ↔ core
+
+Do not change `advance.ts`, phase-related `invariants.ts`, or `win.ts` without
+evaluating `formal/GamePhase.tla`. Same PR should pass `npm run test:tlc`.
+
+## Forbidden scope creep
+
+Do **not**:
+
+- Require `test:smoke` or browser E2E as part of game-rules verification
+- Add fast-check or other mandatory property-based tiers ([scope.md](docs/scope.md))
+- Replace `test:game` with `npm test` in CI or agent instructions for game rules
+
+## Artifacts
+
+Do not commit `formal/tla2tools.jar`, `formal/states/`, or `GamePhase_TTrace_*`.

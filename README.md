@@ -17,6 +17,8 @@ npm test
 
 `npm test` が Java や Emulator で失敗する場合は [docs/development.md](docs/development.md) を参照。
 
+ゲームルール検証のみ（smoke なし）: `npm run test:game`。方針は [docs/verification.md](docs/verification.md)。任意で [pre-commit](https://pre-commit.com/) フック（`pre-commit install` と `pre-commit install --hook-type pre-push`、手順は verification.md）。
+
 ## Documentation
 
 **ドキュメント:** [docs/README.md](docs/README.md)（設計の Why / Why not、ルール、開発手順）

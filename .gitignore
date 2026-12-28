@@ -9,6 +9,8 @@ apps/web/.env
 *.log
 .DS_Store
 
+.venv-pre-commit/
+
 formal/tla2tools.jar
 formal/GamePhase_TTrace_*
 formal/states/

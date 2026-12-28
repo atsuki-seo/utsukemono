@@ -16,19 +16,9 @@ npm run test:game     # game-rules CI oracle (no smoke)
 2. `npm run test:rules` — Firestore Security Rules against the Firestore Emulator
 3. `npm run test:smoke` — integration smoke (Auth + Firestore emulators)
 
-### Verification tiers (game rules)
-
-| Tier | Command | What it checks |
-|------|---------|----------------|
-| Static | `npm run build -w @utsukemono/core` | TypeScript compile of core |
-| Executable spec | `npm run test -w @utsukemono/core` | Vitest scenarios + `assertInvariants` |
-| Formal | `npm run test:tlc` | TLC on `formal/GamePhase.tla` (bounded model) |
-| Policy | `npm run test:rules` | Firestore Security Rules vs emulator |
-
-`npm run test:game` runs all four tiers in order. GitHub Actions job
-[`.github/workflows/game-verification.yml`](.github/workflows/game-verification.yml)
-runs the same oracles in parallel (core build, core tests, TLC, rules). E2E /
-`test:smoke` and property-based tools are out of scope ([`docs/scope.md`](docs/scope.md)).
+Game-rules verification (tiers, oracle, CI paths, hooks, formal/core sync):
+[`docs/verification.md`](docs/verification.md). Cursor:
+[`.cursor/rules/game-verification.mdc`](.cursor/rules/game-verification.mdc).
 
 Build and dev:
 
@@ -80,6 +70,7 @@ Root [**LICENSE**](LICENSE) (MIT) and [**SECURITY.md**](SECURITY.md) (private re
 | Topic | Doc |
 |-------|-----|
 | Dev workflow | [docs/development.md](docs/development.md) |
+| Game-rules verification | [docs/verification.md](docs/verification.md) |
 | Why / Why not | [docs/design-decisions.md](docs/design-decisions.md) |
 | Threat model | [docs/threat-model.md](docs/threat-model.md) |
 | Out of scope | [docs/scope.md](docs/scope.md) |
