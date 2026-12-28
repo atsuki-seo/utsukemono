@@ -21,6 +21,6 @@ npm test
 
 **ドキュメント:** [docs/README.md](docs/README.md)（設計の Why / Why not、ルール、開発手順）
 
-## 参考
+## References
 
 - [wwolfjs](https://www.npmjs.com/package/wwolfjs)
