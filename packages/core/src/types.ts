@@ -86,4 +86,6 @@ export type GameState = {
   nightActions: NightActionDraft[];
   votes: VoteDraft[];
   winner: WinnerInfo;
+  /** 前夜に護衛したプレイヤー（連続護衛禁止用） */
+  lastProtectedTargetId: PlayerId | null;
 };

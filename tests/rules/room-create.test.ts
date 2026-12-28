@@ -27,9 +27,13 @@ describe('部屋作成', () => {
         status: 'waiting',
         phase: null,
         day: 0,
-        settings: {},
+        settings: {
+          seerActsOnFirstNight: true,
+          tieVotePolicy: 'noExecutionOnTie',
+        },
         publicState: {},
         meta: { rulePackId: 'RulePack-JP-Standard', hostPlayerId: 'u1' },
+        progress: { version: 0 },
       }),
     );
     await assertFails(

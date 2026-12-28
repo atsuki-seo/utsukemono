@@ -49,6 +49,7 @@ export function stateFromRoom(
     phase: string | null;
     day: number;
     settings: RulePack['defaultSettings'];
+    publicState?: { lastProtectedTargetId?: string | null };
   },
   rows: PlayerRow[],
   assignments: { playerId: string; roleId: string }[],
@@ -82,6 +83,7 @@ export function stateFromRoom(
         locked: false,
       };
     }),
+    lastProtectedTargetId: room.publicState?.lastProtectedTargetId ?? null,
   };
 }
 

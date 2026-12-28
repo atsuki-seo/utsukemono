@@ -7,4 +7,5 @@ export * from './game/night.js';
 export * from './game/vote.js';
 export * from './game/win.js';
 export * from './game/advance.js';
+export * from './game/eventsPublic.js';
 export * from './crypto/roles.js';

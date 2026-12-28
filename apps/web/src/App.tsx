@@ -5,23 +5,23 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
 } from 'firebase/firestore';
+import type { GameEvent } from '@utsukemono/core';
 import { decryptRole } from '@utsukemono/core';
 import { auth, db, ensureAuth } from './firebase.js';
-import { chainHash } from './eventHash.js';
 import { defaultRulePack, getRulePack } from './rulePack.js';
 import {
   buildStartPayload,
-  hostAdvance,
   shuffleAssignments,
-  stateFromRoom,
   type PlayerRow,
 } from './gameHost.js';
+import { commitHostAdvance } from './hostAdvanceTransaction.js';
 
 const COLORS = ['#e85d4c', '#4cae8f', '#5b8def', '#e8b84a', '#b06ad4', '#6ad4b0'];
 
@@ -51,6 +51,14 @@ export function App() {
   const [myRoleId, setMyRoleId] = useState<string | null>(null);
   const [targetId, setTargetId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [recentEvents, setRecentEvents] = useState<
+    { id: string; payload: { events?: GameEvent[] } }[]
+  >([]);
+  const [divineLatest, setDivineLatest] = useState<{
+    day: number;
+    targetId: string;
+    isWerewolf: boolean;
+  } | null>(null);
 
   const rulePack = useMemo(
     () => getRulePack(room?.meta.rulePackId ?? defaultRulePack.id),
@@ -83,6 +91,23 @@ export function App() {
   }, [joinedRoomId]);
 
   useEffect(() => {
+    if (!joinedRoomId) return;
+    const q = query(
+      collection(db, 'rooms', joinedRoomId, 'events'),
+      orderBy('__name__'),
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      setRecentEvents(
+        snap.docs.map((d) => ({
+          id: d.id,
+          payload: (d.data().payload ?? {}) as { events?: GameEvent[] },
+        })),
+      );
+    });
+    return () => unsub();
+  }, [joinedRoomId]);
+
+  useEffect(() => {
     if (!joinedRoomId || !uid) return;
     (async () => {
       const secretRef = doc(db, 'rooms', joinedRoomId, 'players', uid, 'secrets', 'role');
@@ -100,6 +125,29 @@ export function App() {
   const myRole = myRoleId
     ? rulePack.roles.find((r) => r.id === myRoleId)
     : undefined;
+
+  useEffect(() => {
+    if (!joinedRoomId || !uid || myRole?.nightActionKind !== 'divine') {
+      setDivineLatest(null);
+      return;
+    }
+    const ref = doc(db, 'rooms', joinedRoomId, 'players', uid, 'secrets', 'divine');
+    const unsub = onSnapshot(ref, (snap) => {
+      if (!snap.exists()) {
+        setDivineLatest(null);
+        return;
+      }
+      const latest = snap.data().latest as typeof divineLatest;
+      setDivineLatest(latest ?? null);
+    });
+    return () => unsub();
+  }, [joinedRoomId, uid, myRole?.nightActionKind]);
+
+  const playerName = useCallback(
+    (playerId: string) =>
+      players.find((p) => p.id === playerId)?.displayName ?? playerId.slice(0, 6),
+    [players],
+  );
 
   const createRoom = useCallback(async () => {
     setError(null);
@@ -227,9 +275,20 @@ export function App() {
     });
   }, [joinedRoomId, targetId, uid]);
 
+  const updateTiePolicy = useCallback(
+    async (tieVotePolicy: 'noExecutionOnTie' | 'randomAmongTied') => {
+      if (!joinedRoomId || !isHost || room?.status !== 'waiting') return;
+      await updateDoc(doc(db, 'rooms', joinedRoomId), {
+        settings: { ...room.settings, tieVotePolicy },
+      });
+    },
+    [isHost, joinedRoomId, room],
+  );
+
   const hostAdvancePhase = useCallback(async () => {
-    if (!joinedRoomId || !isHost || !room) return;
+    if (!joinedRoomId || !isHost || !room || !uid) return;
     setBusy(true);
+    setError(null);
     try {
       const rawAssign = sessionStorage.getItem(`utsukemono:assignments:${joinedRoomId}`);
       if (!rawAssign) throw new Error('ホスト用配役がありません（開始した端末で操作してください）');
@@ -237,48 +296,13 @@ export function App() {
         playerId: string;
         roleId: string;
       }[];
-      const version = room.progress?.version ?? 0;
-      const current = stateFromRoom(rulePack, room, players, assignments);
-      const { state: next, events } = hostAdvance(
-        current,
+      await commitHostAdvance({
+        db,
+        roomId: joinedRoomId,
+        hostUid: uid,
         rulePack,
-        players,
         assignments,
-      );
-      for (const row of players) {
-        const alive = next.players.find((p) => p.id === row.id)?.isAlive ?? row.isAlive;
-        if (alive !== row.isAlive) {
-          await updateDoc(doc(db, 'rooms', joinedRoomId, 'players', row.id), {
-            isAlive: alive,
-            nightAction: null,
-            voteTarget: null,
-          });
-        } else {
-          await updateDoc(doc(db, 'rooms', joinedRoomId, 'players', row.id), {
-            nightAction: null,
-            voteTarget: null,
-          });
-        }
-      }
-      const eventId = `e${version + 1}`;
-      const prevHash =
-        version === 0 ? 'genesis' : (room.publicState.lastEventHash as string) ?? 'genesis';
-      const payload = { events, phase: next.phase, day: next.day, status: next.status };
-      const hash = await chainHash(prevHash, payload);
-      await setDoc(doc(db, 'rooms', joinedRoomId, 'events', eventId), {
-        type: 'host_advance',
-        payload,
-        prevHash,
-        hash,
-        actorId: uid,
-      });
-      await updateDoc(doc(db, 'rooms', joinedRoomId), {
-        phase: next.phase,
-        day: next.day,
-        status: next.status,
-        winner: next.winner,
-        'publicState.lastEventHash': hash,
-        'progress.version': version + 1,
+        playerIds: players.map((p) => p.id),
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : '進行に失敗しました');
@@ -351,9 +375,24 @@ export function App() {
               ))}
             </ul>
             {isHost && (
-              <button type="button" disabled={busy || players.length < 2} onClick={startGame}>
-                ゲーム開始（配役）
-              </button>
+              <>
+                <label htmlFor="tie">同票時の処刑</label>
+                <select
+                  id="tie"
+                  value={room.settings.tieVotePolicy}
+                  onChange={(e) =>
+                    void updateTiePolicy(
+                      e.target.value as 'noExecutionOnTie' | 'randomAmongTied',
+                    )
+                  }
+                >
+                  <option value="noExecutionOnTie">同票なら処刑なし</option>
+                  <option value="randomAmongTied">同票からランダム</option>
+                </select>
+                <button type="button" disabled={busy || players.length < 2} onClick={startGame}>
+                  ゲーム開始（配役）
+                </button>
+              </>
             )}
           </div>
           <div className="card">
@@ -387,6 +426,76 @@ export function App() {
               ))}
             </ul>
           </div>
+
+          {(room.phase === 'night' || room.phase === 'vote') && (
+            <div className="card">
+              <strong>提出状況（生存者）</strong>
+              <ul className="players">
+                {players
+                  .filter((p) => p.isAlive)
+                  .map((p) => {
+                    const submitted =
+                      room.phase === 'night'
+                        ? Boolean(p.nightAction?.targetId)
+                        : Boolean(p.voteTarget);
+                    return (
+                      <li key={p.id}>
+                        <span className="swatch" style={{ background: p.color }} />
+                        {p.displayName}: {submitted ? '済' : '未'}
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
+          )}
+
+          {recentEvents.length > 0 && (
+            <div className="card">
+              <strong>直近の結果</strong>
+              {(recentEvents.at(-1)?.payload.events ?? []).map((ev, idx) => {
+                if (ev.type === 'night_resolved') {
+                  const killed = ev.resolution.killedId;
+                  return (
+                    <p key={`n-${idx}`}>
+                      夜の結果:{' '}
+                      {killed
+                        ? `${playerName(killed)} が襲撃されました`
+                        : '犠牲者なし'}
+                    </p>
+                  );
+                }
+                if (ev.type === 'vote_resolved') {
+                  const lines = Object.entries(ev.tally.tallies).map(
+                    ([id, count]) => `${playerName(id)}: ${count}票`,
+                  );
+                  const elim = ev.tally.eliminatedId;
+                  return (
+                    <div key={`v-${idx}`}>
+                      <p>投票: {lines.join(' / ') || '票なし'}</p>
+                      <p>
+                        処刑:{' '}
+                        {elim ? playerName(elim) : 'なし'}
+                        {ev.tally.tiedPlayerIds.length > 1
+                          ? `（同票: ${ev.tally.tiedPlayerIds.map(playerName).join('・')}）`
+                          : ''}
+                      </p>
+                    </div>
+                  );
+                }
+                return null;
+              })}
+            </div>
+          )}
+
+          {divineLatest && (
+            <div className="card">
+              <strong>占い結果（あなたのみ）</strong>
+              <p>
+                {divineLatest.day}日目: {playerName(divineLatest.targetId)} は
+                {divineLatest.isWerewolf ? '人狼' : '人狼ではない'}
+              </p>
+            </div>
+          )}
 
           {myRole && (
             <div className="card">

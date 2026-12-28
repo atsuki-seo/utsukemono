@@ -36,6 +36,7 @@ export function createPlayingState(params: {
       locked: false,
     })),
     winner: null,
+    lastProtectedTargetId: null,
   };
 }
 

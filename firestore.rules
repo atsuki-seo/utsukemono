@@ -24,12 +24,100 @@ service cloud.firestore {
         && !('roleId' in data);
     }
 
+    function progressVersion(data) {
+      return data.keys().hasAll(['progress'])
+        && data.progress.keys().hasAll(['version'])
+        ? data.progress.version
+        : 0;
+    }
+
+    function tieVotePolicyValues() {
+      return ['noExecutionOnTie', 'randomAmongTied', 'revoteThenRandom'];
+    }
+
+    function settingsUnchanged() {
+      return request.resource.data.settings == resource.data.settings;
+    }
+
+    function validSettingsShape(s) {
+      return s.keys().hasAll(['seerActsOnFirstNight', 'tieVotePolicy'])
+        && s.seerActsOnFirstNight is bool
+        && s.tieVotePolicy in tieVotePolicyValues();
+    }
+
+    function waitingTiePolicyOnlyUpdate() {
+      return resource.data.status == 'waiting'
+        && validSettingsShape(resource.data.settings)
+        && validSettingsShape(request.resource.data.settings)
+        && resource.data.settings.seerActsOnFirstNight
+            == request.resource.data.settings.seerActsOnFirstNight
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['settings']);
+    }
+
+    function hostProgressAdvance() {
+      return progressVersion(request.resource.data)
+          == progressVersion(resource.data) + 1
+        && settingsUnchanged()
+        && validSettingsShape(request.resource.data.settings);
+    }
+
+    function hostWaitingStartGame() {
+      return resource.data.status == 'waiting'
+        && request.resource.data.status == 'playing'
+        && request.resource.data.phase == 'night'
+        && request.resource.data.day == 1
+        && progressVersion(resource.data) == 0
+        && progressVersion(request.resource.data) == 1
+        && settingsUnchanged();
+    }
+
+    function hostRoomUpdate(roomId) {
+      return isHost(roomId)
+        && (
+          waitingTiePolicyOnlyUpdate()
+          || hostWaitingStartGame()
+          || (
+            resource.data.status == 'playing'
+            && hostProgressAdvance()
+          )
+          || (
+            resource.data.status == 'playing'
+            && request.resource.data.status == 'finished'
+            && hostProgressAdvance()
+          )
+          || (
+            resource.data.status == 'finished'
+            && request.resource.data.status == 'finished'
+            && hostProgressAdvance()
+          )
+        );
+    }
+
+    function validEventId(eventId) {
+      return eventId.matches('e[1-9][0-9]*');
+    }
+
+    function validHostEventCreate(roomId, eventId) {
+      return isHost(roomId)
+        && validEventId(eventId)
+        && request.resource.data.keys().hasAll(
+            ['type', 'payload', 'prevHash', 'hash', 'actorId'])
+        && request.resource.data.type is string
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.prevHash is string
+        && request.resource.data.hash is string
+        && request.resource.data.payload is map;
+    }
+
     match /rooms/{roomId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.meta.hostPlayerId == request.auth.uid
-        && request.resource.data.status == 'waiting';
-      allow update: if isHost(roomId);
+        && request.resource.data.status == 'waiting'
+        && progressVersion(request.resource.data) == 0
+        && validSettingsShape(request.resource.data.settings);
+      allow update: if hostRoomUpdate(roomId);
       allow delete: if isHost(roomId);
 
       match /players/{playerId} {
@@ -56,7 +144,7 @@ service cloud.firestore {
 
       match /events/{eventId} {
         allow read: if isSignedIn();
-        allow create: if isHost(roomId);
+        allow create: if validHostEventCreate(roomId, eventId);
         allow update, delete: if false;
       }
     }

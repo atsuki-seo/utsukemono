@@ -46,6 +46,13 @@ export function setNightAction(
   if (role?.nightActionKind === 'kill' && isWerewolfRole(rulePack, target.roleId)) {
     throw new Error('人狼は襲撃対象にできません');
   }
+  if (
+    role?.nightActionKind === 'protect' &&
+    state.lastProtectedTargetId !== null &&
+    targetId === state.lastProtectedTargetId
+  ) {
+    throw new Error('連続で同じ人は護衛できません');
+  }
 
   return {
     ...state,
@@ -115,6 +122,7 @@ export function resolveNight(
   if (killedId) {
     next = killPlayer(next, killedId);
   }
+  next = { ...next, lastProtectedTargetId: protectedId };
 
   return {
     state: next,

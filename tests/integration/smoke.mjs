@@ -73,7 +73,10 @@ await updateDoc(doc(host.db, 'rooms', roomId), {
   'progress.version': 2,
 });
 
-await updateDoc(doc(host.db, 'rooms', roomId), { phase: 'vote' });
+await updateDoc(doc(host.db, 'rooms', roomId), {
+  phase: 'vote',
+  'progress.version': 3,
+});
 
 await updateDoc(doc(host.db, 'rooms', roomId, 'players', hostId), {
   voteTarget: guestId,
@@ -85,7 +88,7 @@ await updateDoc(doc(guest.db, 'rooms', roomId, 'players', guestId), {
 await updateDoc(doc(host.db, 'rooms', roomId), {
   phase: 'night',
   day: 2,
-  'progress.version': 3,
+  'progress.version': 4,
 });
 
 console.log('smoke ok: waiting→playing→night→day→vote→night');

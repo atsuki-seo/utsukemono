@@ -11,6 +11,9 @@
 - **Bounds (CI / default config):** `MaxDay = 2`, four players total. After
   `day` reaches `MaxDay`, further `vote` → `night` steps keep `day` fixed so
   TLC stays finite while still exercising multiple night rounds.
+- **Rule-pack CONSTANTS:** `TiePolicy`, `SeerActsOnFirstNight`,
+  `EnforceLastGuard` (連続護衛の抽象) align with `RulePackSettings` /
+  `lastProtectedTargetId` in core without expanding player identities.
 
 ## Run TLC
 

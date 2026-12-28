@@ -46,13 +46,17 @@ export async function seedRoom(
   await e.withSecurityRulesDisabled(async (ctx) => {
     const admin = ctx.firestore();
     await setDoc(doc(admin, 'rooms', roomId), {
-    status: 'waiting',
-    phase: null,
-    day: 0,
-    settings: {},
-    publicState: {},
-    meta: { rulePackId: 'RulePack-JP-Standard', hostPlayerId: hostId },
-    ...overrides,
+      status: 'waiting',
+      phase: null,
+      day: 0,
+      settings: {
+        seerActsOnFirstNight: true,
+        tieVotePolicy: 'noExecutionOnTie',
+      },
+      publicState: {},
+      meta: { rulePackId: 'RulePack-JP-Standard', hostPlayerId: hostId },
+      progress: { version: 0 },
+      ...overrides,
     });
   });
 }
