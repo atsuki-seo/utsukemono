@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Utsukemono（ウツケモノ）</h1>
-<p align="center">部屋制のブラウザ人狼。ホストが進行。</p>
+<p align="center">オンラインで集まって遊ぶ、ブラウザ人狼。</p>
 
 ## Quick start
 
