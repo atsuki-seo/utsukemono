@@ -11,6 +11,7 @@ apps/web/.env
 
 formal/tla2tools.jar
 formal/GamePhase_TTrace_*
+formal/states/
 
 # Test / tooling artifacts
 coverage/
