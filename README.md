@@ -4,9 +4,11 @@
 
 <h1 align="center">Utsukemono（ウツケモノ）</h1>
 
+## Overview
+
 <p align="center">部屋制のブラウザ人狼。ホストが進行。</p>
 
-**ドキュメント:** [docs/README.md](docs/README.md)（設計の Why / Why not、ルール、開発手順）
+## Quick start
 
 ```bash
 git clone https://github.com/atsuki-seo/utsukemono.git
@@ -17,6 +19,10 @@ npm test
 ```
 
 `npm test` が Java や Emulator で失敗する場合は [docs/development.md](docs/development.md) を参照。
+
+## Documentation
+
+**ドキュメント:** [docs/README.md](docs/README.md)（設計の Why / Why not、ルール、開発手順）
 
 ## 参考
 
