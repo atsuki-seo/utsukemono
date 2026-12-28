@@ -49,4 +49,12 @@ npm run dev -w @utsukemono/web
 
 ## Clone URL
 
-リポジトリ作成後、この節に `git@github.com:<user>/Utsukemono.git` を追記します。
+```bash
+git clone git@github.com:atsuki-seo/utsukemono.git
+```
+
+（旧デザインのみのプロトタイプは同じ `Documents` 配下の `utsukemono-legacy` に退避済みです。）
+
+## GitHub リポジトリ名
+
+`atsuki-seo/utsukemono`（private）。表示名・ゲーム名は引き続き **Utsukemono（ウツケモノ）** です。
