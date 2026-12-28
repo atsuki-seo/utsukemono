@@ -1,0 +1,19 @@
+---
+description: Firestore Rules changes — mandatory tests and role secrecy
+globs: firestore.rules,tests/rules/**/*
+alwaysApply: false
+---
+
+# Firestore Security Rules
+
+## Required verification
+
+After editing `firestore.rules`, run `npm run test:rules` from the repo root before considering the change done. If rules behavior changes, add or update coverage in `tests/rules/`.
+
+## Role secrecy
+
+Do not allow plaintext `role` / `roleName` (or equivalent) on `rooms/{roomId}/players/{playerId}` documents. Player roles are stored encrypted under `secrets/role`; only the player may read their secret doc. The host must not persist a full role map in Firestore (sessionStorage only). See `tests/rules/plaintext-role.test.ts` and [docs/design-decisions.md](docs/design-decisions.md).
+
+## Architecture constraint
+
+Do not introduce Cloud Functions to enforce game logic. Authorization and phase checks stay in Rules + host client; see [docs/scope.md](docs/scope.md).

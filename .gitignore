@@ -4,6 +4,16 @@ dist/
 firestore-debug.log
 .env
 .env.local
+apps/web/.env
 .firebase/
 *.log
 .DS_Store
+
+# Test / tooling artifacts
+coverage/
+**/.vite/
+**/vitest.config.*.timestamp-*
+
+# Firebase emulator local data
+firebase-export-*/
+emulator-data/
