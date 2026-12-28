@@ -141,6 +141,7 @@ Region と現行 `App.tsx` の対応:
 | 層 | 保管 | 主なキー / フィールド | 画面・遷移での役割 |
 |----|------|------------------------|-------------------|
 | **Session（UI メモリ）** | React `useState` | `joinedRoomId`, `roomId`（入力）, `displayName`, `color`, `targetId`, `busy`, `error`, `uid`, `myRoleId`, `divineLatest`, `recentEvents` | `entry`↔`in_room` の境界、`busy`/`error` が操作フィードバック、`targetId` は提出前ドラフト |
+| **Room session（ブラウザ・タブ）** | `sessionStorage` | `utsukemono:session:v1` → `{ v:1, roomId, displayName, color }` | `CREATE_ROOM` / `JOIN_ROOM` 成功時に保存；`AUTH_READY` 後に `joinedRoomId` 等を自動復帰；タブを閉じると消える。**`localStorage` と URL クエリは使わない** |
 | **Record（Firestore）** | サーバ永続 | `rooms/{id}`: `status`, `phase`, `day`, `settings`, `publicState`, `meta`, `progress`, `winner?` / `players/{id}`: 公開行 + `nightAction`/`voteTarget` / `events/*` / `secrets/role`, `secrets/divine` | snapshot 更新で `lobby`/`match/*`/`results` に **外部遷移**；`progress.version` はホスト進行の直列化 |
 | **Host session（ブラウザ）** | `sessionStorage` | `utsukemono:assignments:{roomId}` → `{playerId, roleId}[]` 平文配役 | `cap:host` の `HOST_ADVANCE` 時のみ必須；Firestore に載せない（[design-decisions.md](design-decisions.md)） |
 
@@ -193,6 +194,16 @@ flowchart LR
 | `PLAYER_SUBMIT_VOTE` | 生存者 | — | `players/{uid}.voteTarget` | 同一 `match/vote` |
 | `HOST_ADVANCE` | ホスト | `busy`/`error` | transaction: core `advancePhase`, room/players/events 更新 | §1 TLA 表どおり |
 | `OP_FAIL` | 各操作 | `error`, `busy` false | — | 画面 ID 不変 |
+| `LEAVE_ROOM` | プレイヤー（退室・トップへ戻る） | `joinedRoomId`→`null`、部屋セッション・`targetId`・`myRoleId` 等クリア | **Firestore `players` は削除しない**（再接続可）；`utsukemono:session:v1` と `utsukemono:assignments:{roomId}` を当該タブから削除 | いずれの画面からも `entry` |
+
+#### `AUTH_READY` 後の部屋セッション復帰
+
+1. `ensureAuth` 完了で `uid` を Session に載せる。
+2. `sessionStorage` の `utsukemono:session:v1` があれば `joinedRoomId` / 入力用 `roomId` / `displayName` / `color` を復元する（**Firestore から配役や部屋セッションは復元しない**）。
+3. `players/{uid}` との整合（[`resumePlayer.ts`](../apps/web/src/session/resumePlayer.ts)）:
+   - **既存行あり**（典型的なタブ再読み込み）: `onSnapshot` のみ。playing 中は Rules が `displayName`/`color` の merge を拒否するため **書き込みしない**。
+   - **行なし ∧ `room.status === waiting`**: `JOIN_ROOM` と同様の `setDoc` merge で参加行を補う。
+   - **行なし ∧ 試合中**: 自動 upsert は行わない（観測上はホストが行を消した等の異常；UI は snapshot に委ねる）。
 
 #### `HOST_ADVANCE` と Optimistic Offline Lock（`progress.version`）
 
@@ -247,7 +258,7 @@ stateDiagram-v2
   lobby --> match: HOST_START_GAME
   entry --> lobby: 同上（snapshot 後）
 
-  results --> [*]: 将来: 退室 UI 未定義
+  results --> entry: LEAVE_ROOM\n[トップへ戻る]
 
   note right of in_room_sync
     joinedRoomId ≠ null ∧ room === null
@@ -334,7 +345,16 @@ Session-only（Record invariant の外）:
 | `G:playing_null_phase` | `status=playing` ∧ `phase=null` | データ破損・競合 | 未処理（何も出ない） |
 | `G:waiting_has_phase` | `status=waiting` ∧ `phase≠null` | 同上 | 未処理 |
 | `G:finished_has_phase` | `status=finished` ∧ `phase≠null` | 同上（TLA: `Inv_FinishedPhaseNull` 違反） | 未処理 |
-| `G:host_no_assignments` | `HOST_ADVANCE` ∧ sessionStorage 欠落 | 操作不可・エラー | `error` メッセージ |
+
+#### 4.0.1 Guard 別の主操作（退出）
+
+| Guard / 画面 | 主操作 | `LEAVE_ROOM` 効果 |
+|----------------|--------|-------------------|
+| `lobby` / `match/*` ヘッダ | **退室** | Session + `utsukemono:session:v1` + 当該 `assignments` クリア → `entry` |
+| `results` | **トップへ戻る** | 同上 |
+| `G:in_room_no_room_missing` / `G:playing_null_phase` / `G:waiting_has_phase` / `G:finished_has_phase` / `G:in_room_no_room` | **トップへ戻る** | 同上 |
+| `G:in_room_no_room_loading` / `G:auth_pending` | （待機表示のみ；任意で退室は将来） | — |
+| `G:host_no_assignments` | ホスト ∧ `room.status === playing` ∧ `utsukemono:assignments:{roomId}` 欠落 | 進行ボタン無効＋専用文言（ロビー待機中は未設定が正常のため対象外） | `warn` 帯＋`HOST_ADVANCE` で同一文言 |
 | `G:host_not_host` | 非ホストが進行 API を叩く | Rules で拒否 | ボタン非表示 |
 | `G:advance_busy` | `busy` ∧ 進行中 | 二重提交防止 | ボタン `disabled` |
 
@@ -363,7 +383,16 @@ if (joinedRoomId && room === null) {
 - **投票**: `setVote` は `phase === 'vote'` かつ生存者のみ。
 - 死者・無能力役の UI は region `off`。現行実装は guard を UI 側で厳密にしていないため、statechart 実装時は **region guard を正本** にする。
 
-## 5. 参照
+## 5. `sessionStorage` 仕様（契約）
+
+| キー | 値 | 書込トリガ | 削除トリガ |
+|------|-----|------------|------------|
+| `utsukemono:session:v1` | JSON `{ v: 1, roomId, displayName, color }` | `CREATE_ROOM` / `JOIN_ROOM` 成功 | `LEAVE_ROOM` |
+| `utsukemono:assignments:{roomId}` | JSON `{ playerId, roleId }[]`（平文） | `HOST_START_GAME` | `LEAVE_ROOM`（当該 roomId）／タブ終了 |
+
+実装: [`apps/web/src/session/roomSession.ts`](../apps/web/src/session/roomSession.ts)。復帰判定: [`resumePlayer.ts`](../apps/web/src/session/resumePlayer.ts)。テスト: [`apps/web/test/roomSession.test.ts`](../apps/web/test/roomSession.test.ts)。
+
+## 6. 参照
 
 |  artifact | パス |
 |-----------|------|
