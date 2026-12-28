@@ -1,0 +1,156 @@
+import type { GameEvent } from '@utsukemono/core';
+import type { RulePack } from '@utsukemono/core';
+import {
+  deriveSurvivorSubmissionRows,
+  formatDivineReveal,
+  formatGameEvents,
+  formatMyRoleCard,
+  formatPhaseHeading,
+  type CopyContext,
+} from '../copy/index.js';
+import type { PlayerRow } from '../gameHost.js';
+import type {
+  CapabilityRegions,
+  DivineReveal,
+  RoomSnapshot,
+  ScreenId,
+} from '../presentation/types.js';
+import { PlayerRoster } from './PlayerRoster.js';
+
+type MatchScreen = Extract<ScreenId, 'match/night' | 'match/day' | 'match/vote'>;
+
+type Props = {
+  screen: MatchScreen; // Screen projection id（将来の phase 別レイアウト用）
+  room: RoomSnapshot;
+  players: PlayerRow[];
+  rulePack: RulePack;
+  uid: string | null;
+  myRoleId: string | null;
+  capabilityRegions: CapabilityRegions;
+  divineLatest: DivineReveal | null;
+  recentEvents: { id: string; payload: { events?: GameEvent[] } }[];
+  copyContext: CopyContext;
+  targetId: string;
+  busy: boolean;
+  hostAdvanceDisabled: boolean;
+  onTargetIdChange: (value: string) => void;
+  onSubmitNight: () => void;
+  onSubmitVote: () => void;
+  onHostAdvance: () => void;
+};
+
+function hostAdvanceLabel(phase: RoomSnapshot['phase']): string {
+  if (phase === 'night') return '夜を明かす';
+  if (phase === 'day') return '投票へ';
+  return '投票を締める';
+}
+
+export function MatchView(props: Props) {
+  const {
+    screen,
+    room,
+    players,
+    capabilityRegions,
+    divineLatest,
+    recentEvents,
+    copyContext,
+    myRoleId,
+    rulePack,
+    uid,
+    targetId,
+    busy,
+    hostAdvanceDisabled,
+  } = props;
+
+  const submissionRows = deriveSurvivorSubmissionRows(room, players);
+  const resolutionLines = formatGameEvents(recentEvents.at(-1)?.payload.events, copyContext);
+  const myRoleCard = myRoleId ? formatMyRoleCard(rulePack, myRoleId) : null;
+  const aliveTargets = players.filter((p) => p.isAlive && p.id !== uid);
+
+  return (
+    <div className="match-view" data-screen={screen}>
+      <div className="card">
+        <p className="phase">{formatPhaseHeading(room)}</p>
+        <PlayerRoster players={players} />
+      </div>
+
+      {submissionRows.length > 0 && (
+        <div className="card">
+          <strong>提出状況（生存者）</strong>
+          <ul className="players">
+            {submissionRows.map((row) => (
+              <li key={row.playerId}>
+                <span className="swatch" style={{ background: row.color }} />
+                {row.displayName}: {row.statusLabel}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {resolutionLines.length > 0 && (
+        <div className="card">
+          <strong>直近の結果</strong>
+          {resolutionLines.map((line) => (
+            <p key={line.key}>{line.text}</p>
+          ))}
+        </div>
+      )}
+
+      {capabilityRegions.roleDivine && divineLatest && (
+        <div className="card cap-region-divine">
+          <strong>占い結果（あなたのみ）</strong>
+          <p>{formatDivineReveal(divineLatest, copyContext)}</p>
+        </div>
+      )}
+
+      {myRoleCard && (
+        <div className="card cap-region-role-self">
+          <strong>あなたの役職</strong>
+          <p className="role-self-label">{myRoleCard.label}</p>
+          <p>{myRoleCard.description}</p>
+        </div>
+      )}
+
+      {capabilityRegions.aliveAction && (
+        <div className="card cap-region-alive-action">
+          <label htmlFor="target">対象プレイヤー</label>
+          <select
+            id="target"
+            value={targetId}
+            onChange={(e) => props.onTargetIdChange(e.target.value)}
+          >
+            <option value="">選択...</option>
+            {aliveTargets.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.displayName}
+              </option>
+            ))}
+          </select>
+          {room.phase === 'night' && (
+            <button type="button" disabled={!targetId} onClick={props.onSubmitNight}>
+              夜の行動を提出
+            </button>
+          )}
+          {room.phase === 'vote' && (
+            <button type="button" disabled={!targetId} onClick={props.onSubmitVote}>
+              投票する
+            </button>
+          )}
+        </div>
+      )}
+
+      {capabilityRegions.host && (
+        <div className="card cap-region-host">
+          <button
+            type="button"
+            disabled={busy || hostAdvanceDisabled}
+            onClick={props.onHostAdvance}
+          >
+            {hostAdvanceLabel(room.phase)}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

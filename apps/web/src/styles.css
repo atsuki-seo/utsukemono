@@ -1,11 +1,19 @@
 :root {
   --bg: #0f1419;
   --surface: #1a2332;
+  --surface-deep: #121a26;
   --accent: #c45c26;
   --accent-soft: #e8a87c;
   --text: #f4f1ea;
   --muted: #8b9cb3;
   --danger: #b33a3a;
+  --border-subtle: #2a3548;
+  --border-muted: #2e3d54;
+  --border-control: #3a4a62;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --space-card: 1rem 1.1rem;
+  --font-role-self: 1.2rem;
   font-family: 'Zen Kaku Gothic New', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -41,10 +49,10 @@ body {
 
 .card {
   background: var(--surface);
-  border-radius: 12px;
-  padding: 1rem 1.1rem;
+  border-radius: var(--radius-card);
+  padding: var(--space-card);
   margin-bottom: 1rem;
-  border: 1px solid #2a3548;
+  border: 1px solid var(--border-subtle);
 }
 
 label {
@@ -58,8 +66,8 @@ input,
 select,
 button {
   font: inherit;
-  border-radius: 8px;
-  border: 1px solid #3a4a62;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-control);
   padding: 0.55rem 0.75rem;
   width: 100%;
   margin-bottom: 0.75rem;
@@ -90,9 +98,15 @@ button:disabled {
 
 .role-item {
   padding: 0.6rem 0.75rem;
-  border-radius: 8px;
-  background: #121a26;
-  border: 1px solid #2e3d54;
+  border-radius: var(--radius-control);
+  background: var(--surface-deep);
+  border: 1px solid var(--border-muted);
+}
+
+.role-self-label {
+  color: var(--accent-soft);
+  font-size: var(--font-role-self);
+  margin: 0.35rem 0;
 }
 
 .role-item strong {

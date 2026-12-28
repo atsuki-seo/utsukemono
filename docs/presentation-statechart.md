@@ -8,7 +8,9 @@
 
 | 層 | 役割 | 現行の置き場 |
 |----|------|----------------|
-| **View** | JSX・イベントハンドラ・`busy`/`error` 表示 | [`apps/web/src/App.tsx`](../apps/web/src/App.tsx) |
+| **View** | JSX・イベントハンドラ・`busy`/`error` 表示（ScreenId ごとの leaf） | [`apps/web/src/views/`](../apps/web/src/views/)（Container は [`App.tsx`](../apps/web/src/App.tsx)） |
+| **Copy / display** | フェーズ文言・redacted `GameEvent`・提出 済/未 | [`apps/web/src/copy/`](../apps/web/src/copy/) |
+| **Record hook** | Firestore `onSnapshot` と `secrets` | [`apps/web/src/container/useRoomRecord.ts`](../apps/web/src/container/useRoomRecord.ts) |
 | **Presentation Model** | Session + Record snapshot から **観測可能な UI 状態** を導出（純関数・selector） | [`apps/web/src/presentation/`](../apps/web/src/presentation/) |
 | **Domain / Record** | ゲーム規則・Firestore 永続 | `@utsukemono/core` + Firestore |
 
