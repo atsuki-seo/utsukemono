@@ -1,0 +1,11 @@
+{
+  "name": "@utsukemono/integration",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "firebase": "^11.10.0"
+  }
+}
