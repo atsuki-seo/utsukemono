@@ -22,18 +22,15 @@ import {
   type PlayerRow,
 } from './gameHost.js';
 import { commitHostAdvance } from './hostAdvanceTransaction.js';
+import {
+  deriveCapabilityRegions,
+  deriveScreenId,
+  type DivineReveal,
+  type RoomListenState,
+  type RoomSnapshot,
+} from './presentation/index.js';
 
 const COLORS = ['#e85d4c', '#4cae8f', '#5b8def', '#e8b84a', '#b06ad4', '#6ad4b0'];
-
-type RoomDoc = {
-  status: string;
-  phase: string | null;
-  day: number;
-  settings: typeof defaultRulePack.defaultSettings;
-  publicState: Record<string, unknown>;
-  meta: { rulePackId: string; hostPlayerId: string };
-  progress?: { version: number };
-};
 
 function roomCode(): string {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -46,7 +43,8 @@ export function App() {
   const [displayName, setDisplayName] = useState('');
   const [color, setColor] = useState(COLORS[0]!);
   const [error, setError] = useState<string | null>(null);
-  const [room, setRoom] = useState<RoomDoc | null>(null);
+  const [room, setRoom] = useState<RoomSnapshot | null>(null);
+  const [roomListenState, setRoomListenState] = useState<RoomListenState>('pending');
   const [players, setPlayers] = useState<PlayerRow[]>([]);
   const [myRoleId, setMyRoleId] = useState<string | null>(null);
   const [targetId, setTargetId] = useState('');
@@ -54,27 +52,64 @@ export function App() {
   const [recentEvents, setRecentEvents] = useState<
     { id: string; payload: { events?: GameEvent[] } }[]
   >([]);
-  const [divineLatest, setDivineLatest] = useState<{
-    day: number;
-    targetId: string;
-    isWerewolf: boolean;
-  } | null>(null);
+  const [divineLatest, setDivineLatest] = useState<DivineReveal | null>(null);
 
   const rulePack = useMemo(
     () => getRulePack(room?.meta.rulePackId ?? defaultRulePack.id),
     [room?.meta.rulePackId],
   );
 
-  const isHost = uid !== null && room?.meta.hostPlayerId === uid;
+  const presentationInput = useMemo(
+    () => ({
+      joinedRoomId,
+      uid,
+      myRoleId,
+      divineLatest,
+      busy,
+      roomListenState,
+      room,
+      players,
+    }),
+    [
+      joinedRoomId,
+      uid,
+      myRoleId,
+      divineLatest,
+      busy,
+      roomListenState,
+      room,
+      players,
+    ],
+  );
+
+  const screenProjection = useMemo(
+    () => deriveScreenId(presentationInput),
+    [presentationInput],
+  );
+
+  const capabilityRegions = useMemo(
+    () => deriveCapabilityRegions(presentationInput, rulePack),
+    [presentationInput, rulePack],
+  );
 
   useEffect(() => {
     ensureAuth().then(setUid);
   }, []);
 
   useEffect(() => {
-    if (!joinedRoomId) return;
+    if (!joinedRoomId) {
+      setRoomListenState('pending');
+      return;
+    }
+    setRoomListenState('pending');
     const unsubRoom = onSnapshot(doc(db, 'rooms', joinedRoomId), (snap) => {
-      setRoom(snap.exists() ? (snap.data() as RoomDoc) : null);
+      if (snap.exists()) {
+        setRoom(snap.data() as RoomSnapshot);
+        setRoomListenState('ready');
+      } else {
+        setRoom(null);
+        setRoomListenState('absent');
+      }
     });
     const unsubPlayers = onSnapshot(
       collection(db, 'rooms', joinedRoomId, 'players'),
@@ -220,7 +255,7 @@ export function App() {
   }, [color, displayName, roomId]);
 
   const startGame = useCallback(async () => {
-    if (!joinedRoomId || !isHost || players.length < 2) return;
+    if (!joinedRoomId || !capabilityRegions.host || players.length < 2) return;
     setBusy(true);
     setError(null);
     try {
@@ -257,7 +292,7 @@ export function App() {
     } finally {
       setBusy(false);
     }
-  }, [isHost, joinedRoomId, players, uid]);
+  }, [capabilityRegions.host, joinedRoomId, players, uid]);
 
   const submitNight = useCallback(async () => {
     if (!joinedRoomId || !uid || !targetId) return;
@@ -277,16 +312,16 @@ export function App() {
 
   const updateTiePolicy = useCallback(
     async (tieVotePolicy: 'noExecutionOnTie' | 'randomAmongTied') => {
-      if (!joinedRoomId || !isHost || room?.status !== 'waiting') return;
+      if (!joinedRoomId || !capabilityRegions.host || room?.status !== 'waiting') return;
       await updateDoc(doc(db, 'rooms', joinedRoomId), {
         settings: { ...room.settings, tieVotePolicy },
       });
     },
-    [isHost, joinedRoomId, room],
+    [capabilityRegions.host, joinedRoomId, room],
   );
 
   const hostAdvancePhase = useCallback(async () => {
-    if (!joinedRoomId || !isHost || !room || !uid) return;
+    if (!joinedRoomId || !capabilityRegions.host || !room || !uid) return;
     setBusy(true);
     setError(null);
     try {
@@ -309,9 +344,9 @@ export function App() {
     } finally {
       setBusy(false);
     }
-  }, [isHost, joinedRoomId, players, room, rulePack, uid]);
+  }, [capabilityRegions.host, joinedRoomId, players, room, rulePack, uid]);
 
-  if (!joinedRoomId) {
+  if (screenProjection.screen === 'entry') {
     return (
       <div className="app">
         <h1 className="brand">Utsukemono</h1>
@@ -353,6 +388,30 @@ export function App() {
     );
   }
 
+  if (screenProjection.screen === 'in_room') {
+    return (
+      <div className="app">
+        <h1 className="brand">Utsukemono</h1>
+        <p className="tagline">
+          部屋 {joinedRoomId} · {auth.currentUser?.uid?.slice(0, 6)}
+        </p>
+        {error && <p className="error">{error}</p>}
+        {/* TODO(ux): copy/spinner per G:* — product choice; see presentation-statechart §4.1 */}
+        <div className="card">
+          <p className="phase">
+            {screenProjection.guard === 'G:in_room_no_room_loading' && '部屋を読み込み中…'}
+            {screenProjection.guard === 'G:in_room_no_room_missing' && '部屋が見つかりません'}
+            {screenProjection.guard === 'G:auth_pending' && '認証中…'}
+            {screenProjection.guard === 'G:playing_null_phase' && '部屋データが不正です（フェーズ）'}
+            {screenProjection.guard === 'G:waiting_has_phase' && '部屋データが不正です（待機）'}
+            {screenProjection.guard === 'G:finished_has_phase' && '部屋データが不正です（終了）'}
+            {screenProjection.guard === 'G:in_room_no_room' && '部屋に接続できません'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <h1 className="brand">Utsukemono</h1>
@@ -361,7 +420,7 @@ export function App() {
       </p>
       {error && <p className="error">{error}</p>}
 
-      {room?.status === 'waiting' && (
+      {screenProjection.screen === 'lobby' && room && (
         <>
           <div className="card">
             <p className="phase">待機中</p>
@@ -374,7 +433,7 @@ export function App() {
                 </li>
               ))}
             </ul>
-            {isHost && (
+            {capabilityRegions.host && (
               <>
                 <label htmlFor="tie">同票時の処刑</label>
                 <select
@@ -409,7 +468,7 @@ export function App() {
         </>
       )}
 
-      {room?.status === 'playing' && (
+      {screenProjection.screen.startsWith('match/') && room && (
         <>
           <div className="card">
             <p className="phase">
@@ -487,7 +546,7 @@ export function App() {
             </div>
           )}
 
-          {divineLatest && (
+          {capabilityRegions.roleDivine && divineLatest && (
             <div className="card">
               <strong>占い結果（あなたのみ）</strong>
               <p>
@@ -507,7 +566,7 @@ export function App() {
             </div>
           )}
 
-          {(room.phase === 'night' || room.phase === 'vote') && (
+          {capabilityRegions.aliveAction && (
             <div className="card">
               <label htmlFor="target">対象プレイヤー</label>
               <select id="target" value={targetId} onChange={(e) => setTargetId(e.target.value)}>
@@ -533,7 +592,7 @@ export function App() {
             </div>
           )}
 
-          {isHost && (
+          {capabilityRegions.host && (
             <div className="card">
               <button type="button" disabled={busy} onClick={hostAdvancePhase}>
                 {room.phase === 'night'
@@ -547,12 +606,12 @@ export function App() {
         </>
       )}
 
-      {room?.status === 'finished' && (
+      {screenProjection.screen === 'results' && room && (
         <div className="card">
           <p className="phase">終了</p>
           <p>
             勝者:{' '}
-            {rulePack.factions.find((f) => f.id === (room as RoomDoc & { winner?: { factionId: string } }).winner?.factionId)?.label ?? '—'}
+            {rulePack.factions.find((f) => f.id === room.winner?.factionId)?.label ?? '—'}
           </p>
         </div>
       )}

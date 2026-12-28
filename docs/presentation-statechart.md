@@ -2,14 +2,14 @@
 
 [← ドキュメント一覧](README.md)
 
-`apps/web` は単一 `App.tsx`・Router なし（React Router なし）。ここでは **Separated Presentation** として、View と Record のあいだに **Presentation Model** を置き、その上の状態機械を定義する。正本ドメインは `@utsukemono/core` の `GameState`（`RoomStatus × PhaseId`）と `advancePhase`、抽象遷移は [`formal/GamePhase.tla`](../formal/GamePhase.tla) に揃える。**実行体（TypeScript 実装）は別 engagement**；本稿は Mermaid と表のみ。
+`apps/web` は単一 `App.tsx`・Router なし（React Router なし）。ここでは **Separated Presentation** として、View と Record のあいだに **Presentation Model** を置き、その上の状態機械を定義する。正本ドメインは `@utsukemono/core` の `GameState`（`RoomStatus × PhaseId`）と `advancePhase`、抽象遷移は [`formal/GamePhase.tla`](../formal/GamePhase.tla) に揃える。実行体は [`apps/web/src/presentation/`](../apps/web/src/presentation/) と `App.tsx` の selector 利用。本稿は契約・図の正本。
 
 ## 0. Separated Presentation
 
 | 層 | 役割 | 現行の置き場 |
 |----|------|----------------|
 | **View** | JSX・イベントハンドラ・`busy`/`error` 表示 | [`apps/web/src/App.tsx`](../apps/web/src/App.tsx) |
-| **Presentation Model** | Session + Record snapshot から **観測可能な UI 状態** を導出（純関数・selector） | 未抽出（本稿が契約） |
+| **Presentation Model** | Session + Record snapshot から **観測可能な UI 状態** を導出（純関数・selector） | [`apps/web/src/presentation/`](../apps/web/src/presentation/) |
 | **Domain / Record** | ゲーム規則・Firestore 永続 | `@utsukemono/core` + Firestore |
 
 Presentation Model が持つ想定入力（extended state）:
@@ -340,7 +340,7 @@ Session-only（Record invariant の外）:
 
 ### 4.1 Extended state: `joinedRoomId ∧ room === null`
 
-次を区別するには **追加信号** が要る（現行は未保持）。
+実装では `roomListenState: 'pending' | 'ready' | 'absent'` を Session に保持し、`onSnapshot` の `exists()` で更新する。
 
 | 部分状態 | 判定 | 推奨遷移先 UI |
 |----------|------|----------------|
