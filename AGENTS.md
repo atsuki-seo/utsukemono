@@ -56,10 +56,9 @@ Add or update tests under [`tests/rules/`](tests/rules/) when behavior changes.
 
 Do not commit: `node_modules/`, `dist/`, `.env` (track `apps/web/.env.example` only), `firestore-debug.log`, `.firebase/`, emulator export dirs, or Vite/Vitest caches. See `.gitignore`.
 
-## Before public release (not done in-tree yet)
+## License and security
 
-- Choose and add a **LICENSE** at the repo root.
-- Add **SECURITY.md** with a contact/path for vulnerability reports.
+Root [**LICENSE**](LICENSE) (MIT) and [**SECURITY.md**](SECURITY.md) (private reporting via GitHub Security Advisories).
 
 ## Further reading
 

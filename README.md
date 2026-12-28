@@ -36,7 +36,7 @@ npm test
 
 コントリビューション前に `npm test` を通すこと。AI コーディングエージェント向けの正本は英語の [AGENTS.md](AGENTS.md)（ビルド・テスト・禁止事項）。
 
-ルートの **LICENSE** と **SECURITY.md** は未整備（公開リポジトリ向けタスク。`AGENTS.md` の公開前メモと同じ）。
+ライセンスは [LICENSE](LICENSE)（MIT）。脆弱性の報告は [SECURITY.md](SECURITY.md) を参照。
 
 ## Related
 
