@@ -151,6 +151,12 @@ button:disabled {
   margin-bottom: 1rem;
 }
 
+.host-hint {
+  color: var(--accent-soft);
+  font-size: 0.9rem;
+  margin-bottom: 1rem;
+}
+
 .room-header {
   display: flex;
   align-items: center;

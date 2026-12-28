@@ -10,7 +10,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, ensureAuth } from './firebase.js';
+import { db, ensureAuth } from './firebase.js';
 import { defaultRulePack, getRulePack } from './rulePack.js';
 import {
   buildStartPayload,
@@ -379,13 +379,10 @@ export function App() {
     screenProjection.guard !== 'G:in_room_no_room_loading' &&
     screenProjection.guard !== 'G:auth_pending';
 
-  const uidShort = auth.currentUser?.uid?.slice(0, 6);
-
   if (screenProjection.screen === 'in_room') {
     return (
       <RoomShell
         roomCode={joinedRoomId}
-        uidShort={uidShort}
         error={error}
         warn={null}
         onLeaveRoom={leaveRoom}
@@ -404,7 +401,6 @@ export function App() {
   return (
     <RoomShell
       roomCode={joinedRoomId}
-      uidShort={uidShort}
       error={error}
       warn={warn}
       onLeaveRoom={leaveRoom}

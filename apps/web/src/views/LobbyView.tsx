@@ -1,6 +1,7 @@
 import type { RulePack } from '@utsukemono/core';
 import type { PlayerRow } from '../gameHost.js';
 import type { RoomSnapshot } from '../presentation/types.js';
+import { HOST_TAB_HINT_MSG } from './constants.js';
 import { PlayerRoster } from './PlayerRoster.js';
 
 type Props = {
@@ -17,6 +18,7 @@ export function LobbyView(props: Props) {
   const { room, players, rulePack, host, busy } = props;
   return (
     <>
+      {host && <p className="host-hint">{HOST_TAB_HINT_MSG}</p>}
       <div className="card">
         <p className="phase">待機中</p>
         <p>参加者 {players.length} 人</p>
