@@ -11,6 +11,8 @@
     "firebase-tools": "^14.9.0"
   },
   "scripts": {
+    "test:tlc": "bash scripts/run-tlc.sh",
+    "test:game": "npm run build -w @utsukemono/core && npm run test -w @utsukemono/core && npm run test:tlc && npm run test:rules",
     "test": "npm run test -w @utsukemono/core && npm run test:rules && npm run test:smoke",
     "test:smoke": "PATH=\"${JAVA_HOME:-$HOME/.local/jdk/jdk-21.0.13.1+2-jre}/bin:$PATH\" firebase emulators:exec --only auth,firestore \"npm run smoke -w @utsukemono/integration\"",
     "test:rules": "PATH=\"${JAVA_HOME:-$HOME/.local/jdk/jdk-21.0.13.1+2-jre}/bin:$PATH\" firebase emulators:exec --only firestore \"npm run test -w @utsukemono/rules-tests\"",

@@ -9,6 +9,9 @@ apps/web/.env
 *.log
 .DS_Store
 
+formal/tla2tools.jar
+formal/GamePhase_TTrace_*
+
 # Test / tooling artifacts
 coverage/
 **/.vite/

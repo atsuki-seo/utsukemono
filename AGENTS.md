@@ -6,7 +6,8 @@ Canonical instructions for coding agents working in this repo. Human-oriented de
 
 ```bash
 npm install
-npm test
+npm test              # full local suite including integration smoke
+npm run test:game     # game-rules CI oracle (no smoke)
 ```
 
 `npm test` runs, in order:
@@ -14,6 +15,20 @@ npm test
 1. `@utsukemono/core` unit/scenario tests (Vitest, no Java)
 2. `npm run test:rules` — Firestore Security Rules against the Firestore Emulator
 3. `npm run test:smoke` — integration smoke (Auth + Firestore emulators)
+
+### Verification tiers (game rules)
+
+| Tier | Command | What it checks |
+|------|---------|----------------|
+| Static | `npm run build -w @utsukemono/core` | TypeScript compile of core |
+| Executable spec | `npm run test -w @utsukemono/core` | Vitest scenarios + `assertInvariants` |
+| Formal | `npm run test:tlc` | TLC on `formal/GamePhase.tla` (bounded model) |
+| Policy | `npm run test:rules` | Firestore Security Rules vs emulator |
+
+`npm run test:game` runs all four tiers in order. GitHub Actions job
+[`.github/workflows/game-verification.yml`](.github/workflows/game-verification.yml)
+runs the same oracles in parallel (core build, core tests, TLC, rules). E2E /
+`test:smoke` and property-based tools are out of scope ([`docs/scope.md`](docs/scope.md)).
 
 Build and dev:
 
