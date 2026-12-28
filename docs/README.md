@@ -11,5 +11,6 @@ README は入口だけにして、理由つきの判断はここから辿る。
 | [development.md](development.md) | テスト・Emulator・ローカル実行 |
 | [verification.md](verification.md) | Game-rules verification policy（tier・CI・hooks） |
 | [deploy.md](deploy.md) | 本番 Firebase へのデプロイ |
+| [presentation-statechart.md](presentation-statechart.md) | Web UI の presentation 状態機械（screen 射影・三層・guard） |
 
 リポジトリ構成: `packages/core`（純関数エンジン）、`apps/web`（UI）、`firestore.rules`、`tests/rules`・`tests/integration`。

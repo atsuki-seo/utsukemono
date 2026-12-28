@@ -1,0 +1,374 @@
+# Presentation statechart（Web UI）
+
+[← ドキュメント一覧](README.md)
+
+`apps/web` は単一 `App.tsx`・Router なし（React Router なし）。ここでは **Separated Presentation** として、View と Record のあいだに **Presentation Model** を置き、その上の状態機械を定義する。正本ドメインは `@utsukemono/core` の `GameState`（`RoomStatus × PhaseId`）と `advancePhase`、抽象遷移は [`formal/GamePhase.tla`](../formal/GamePhase.tla) に揃える。**実行体（TypeScript 実装）は別 engagement**；本稿は Mermaid と表のみ。
+
+## 0. Separated Presentation
+
+| 層 | 役割 | 現行の置き場 |
+|----|------|----------------|
+| **View** | JSX・イベントハンドラ・`busy`/`error` 表示 | [`apps/web/src/App.tsx`](../apps/web/src/App.tsx) |
+| **Presentation Model** | Session + Record snapshot から **観測可能な UI 状態** を導出（純関数・selector） | 未抽出（本稿が契約） |
+| **Domain / Record** | ゲーム規則・Firestore 永続 | `@utsukemono/core` + Firestore |
+
+Presentation Model が持つ想定入力（extended state）:
+
+```ts
+type PresentationInput = {
+  // Session（§2）
+  joinedRoomId: string | null;
+  uid: string | null;
+  myRoleId: string | null;
+  divineLatest: DivineReveal | null;
+  busy: boolean;
+  roomListenState?: 'pending' | 'ready' | 'absent'; // §4.1 提案
+
+  // Record snapshot
+  room: RoomDoc | null;
+  players: PlayerRow[];
+};
+```
+
+主 selector:
+
+```ts
+function deriveScreenId(input: PresentationInput): ScreenProjection;
+function deriveCapabilityRegions(input: PresentationInput): CapabilityRegions;
+```
+
+View は `deriveScreenId` の `screen` で分岐し、parallel region は `deriveCapabilityRegions` で各 UI ブロックの表示可否を決める（単一ツリー内の条件付きレンダリング；別 route ではない）。
+
+```mermaid
+flowchart TB
+  subgraph view [View App.tsx]
+    JSX[conditional render]
+  end
+  subgraph pm [Presentation Model]
+    DS[deriveScreenId]
+    DR[deriveCapabilityRegions]
+  end
+  subgraph sources [入力]
+    SES[Session useState]
+    REC[Record onSnapshot]
+    HOST[Host sessionStorage]
+  end
+  SES --> DS
+  REC --> DS
+  SES --> DR
+  REC --> DR
+  HOST -.->|HOST_ADVANCE のみ| REC
+  DS --> JSX
+  DR --> JSX
+```
+
+## 1. Screen projection（`deriveScreenId`）
+
+レコード上の `rooms/{id}` を、そのまま `GameState` にせず **画面 ID** に射影する純関数を想定する。
+
+```ts
+type ScreenId =
+  | 'entry'
+  | 'lobby'
+  | 'match/night'
+  | 'match/day'
+  | 'match/vote'
+  | 'results';
+
+type ScreenProjection =
+  | { screen: ScreenId; guard: 'ok' }
+  | { screen: 'in_room'; guard: GuardViolation }; // 下記 §4
+```
+
+| `joinedRoomId` | `room`（snapshot） | `room.status` | `room.phase` | `screen` |
+|----------------|-------------------|---------------|--------------|----------|
+| `null` | — | — | — | `entry` |
+| 非 null | `null` | — | — | **`in_room`（要 guard、§4）** |
+| 非 null | あり | `waiting` | `null` | `lobby` |
+| 非 null | あり | `playing` | `night` | `match/night` |
+| 非 null | あり | `playing` | `day` | `match/day` |
+| 非 null | あり | `playing` | `vote` | `match/vote` |
+| 非 null | あり | `finished` | `null` | `results` |
+| 非 null | あり | `playing` | `null` | **`in_room`（`playing_null_phase`）** |
+| 非 null | あり | `waiting` | 非 `null` | **`in_room`（`waiting_has_phase`）** |
+| 非 null | あり | `finished` | 非 `null` | **`in_room`（`finished_has_phase`）** |
+
+`advancePhase` / TLA の対応（ホストがレコードを進めたあと snapshot が追従）:
+
+| TLA / core 遷移 | レコード上の変化（要約） | 画面 |
+|-----------------|--------------------------|------|
+| `StartGame` | `waiting`→`playing`, `phase`→`night`, `day`→1 | `lobby`→`match/night` |
+| `ResolveNight`（続行） | `night`→`day` | `match/night`→`match/day` |
+| `ResolveNight`（終了） | `playing`→`finished`, `phase`→`null` | `match/night`→`results` |
+| `AdvanceDay` | `day`→`vote` | `match/day`→`match/vote` |
+| `ResolveVote`（続行） | `vote`→`night`, `day++` | `match/vote`→`match/night` |
+| `ResolveVote`（終了） | `finished`, `phase`→`null` | `match/vote`→`results` |
+
+### 1.1 Parallel capability regions（直交領域）
+
+画面 ID と **独立に** オン/オフする UI 能力。いずれも同一 `screen` の上に重ねる（別 Router 画面ではない）。
+
+| Region ID | 意味 | 典型 guard（すべて AND） |
+|-----------|------|---------------------------|
+| `cap:host` | ホスト専用操作 | `uid !== null` ∧ `room.meta.hostPlayerId === uid` |
+| `cap:role-divine` | 占い結果の本人表示 | `myRoleId` 復号済み ∧ 役職 `nightActionKind === 'divine'` |
+| `cap:alive-action` | 夜/投票の対象選択と提出 | `players[uid].isAlive` ∧ `room.status === 'playing'` ∧ `phase ∈ {night,vote}` ∧ （夜は core の `canActAtNight` 相当） |
+
+Region と現行 `App.tsx` の対応:
+
+| Region | 現行 UI ブロック |
+|--------|------------------|
+| `cap:host` | ロビー: 同票設定・開始 / マッチ: フェーズ進行ボタン |
+| `cap:role-divine` | `secrets/divine` snapshot → 占い結果カード |
+| `cap:alive-action` | 対象 `select` + 夜提出 / 投票（※現行は生存者全員に UI を出すが、提出の有効性は Rules + core が判定） |
+
+`deriveCapabilityRegions`（AND で評価）:
+
+| Region | `on` となる条件 |
+|--------|------------------|
+| `cap:host` | `uid ≠ null` ∧ `room ≠ null` ∧ `room.meta.hostPlayerId === uid` |
+| `cap:role-divine` | `myRoleId` あり ∧ 役職 `nightActionKind === 'divine'` ∧ （`divineLatest` または `secrets/divine` 同期済み） |
+| `cap:alive-action` | `players` に `uid` 行あり ∧ `isAlive` ∧ `room.status === 'playing'` ∧ `phase ∈ {night, vote}` ∧ 夜は `canActAtNight(rulePack, day, settings, role)` |
+
+補助表示（region ではなく projection の派生）:
+
+- `role-reveal`: `myRoleId` と rulePack から役職カード（`playing` 中）
+- `submission-status`: ホスト向けではないが、生存者の提出済み一覧（`night` / `vote`）
+- `recent-resolution`: `events` の直近ペイロード（`night_resolved` / `vote_resolved`）
+
+## 2. Fowler 三層マップ
+
+| 層 | 保管 | 主なキー / フィールド | 画面・遷移での役割 |
+|----|------|------------------------|-------------------|
+| **Session（UI メモリ）** | React `useState` | `joinedRoomId`, `roomId`（入力）, `displayName`, `color`, `targetId`, `busy`, `error`, `uid`, `myRoleId`, `divineLatest`, `recentEvents` | `entry`↔`in_room` の境界、`busy`/`error` が操作フィードバック、`targetId` は提出前ドラフト |
+| **Record（Firestore）** | サーバ永続 | `rooms/{id}`: `status`, `phase`, `day`, `settings`, `publicState`, `meta`, `progress`, `winner?` / `players/{id}`: 公開行 + `nightAction`/`voteTarget` / `events/*` / `secrets/role`, `secrets/divine` | snapshot 更新で `lobby`/`match/*`/`results` に **外部遷移**；`progress.version` はホスト進行の直列化 |
+| **Host session（ブラウザ）** | `sessionStorage` | `utsukemono:assignments:{roomId}` → `{playerId, roleId}[]` 平文配役 | `cap:host` の `HOST_ADVANCE` 時のみ必須；Firestore に載せない（[design-decisions.md](design-decisions.md)） |
+
+データ流れ（要約）:
+
+```mermaid
+flowchart LR
+  subgraph session [Session state]
+    JR[joinedRoomId]
+    T[targetId / busy / error]
+  end
+  subgraph record [Record]
+    R[rooms]
+    P[players]
+    E[events]
+    S[secrets]
+  end
+  subgraph host [Host sessionStorage]
+    A[assignments]
+  end
+  JR -->|onSnapshot| R
+  JR -->|onSnapshot| P
+  JR -->|onSnapshot| E
+  JR -->|getDoc / snapshot| S
+  A -->|commitHostAdvance| R
+  P -->|submitNight / submitVote| P
+  R -->|deriveScreenId| SCR[screen + regions]
+  session --> SCR
+```
+
+`GameState` への読み取り: ホスト進行時のみ `stateFromRoom(rulePack, room, rows, assignments)` で **一時的に** 合成し `advancePhase` に渡す。プレイヤー UI は主に `room` + `players` 行を直接参照している。
+
+## 3. イベントと画面遷移
+
+### 3.1 一覧
+
+| イベント | 発火者 | Session 変化 | Record / Host 変化 | 画面遷移 |
+|----------|--------|----------------|---------------------|----------|
+| `AUTH_READY` | システム | `uid` 設定 | — | — |
+| `CREATE_ROOM` | プレイヤー | `busy`→`joinedRoomId`, `roomId` | `rooms` 作成, ホスト `players` 作成 | `entry`→`lobby`（snapshot 後） |
+| `JOIN_ROOM` | プレイヤー | `busy`→`joinedRoomId` | `players` upsert | `entry`→`lobby` |
+| `SNAPSHOT_ROOM` | Firestore | `room` 更新 | — | status/phase に応じ §1 表 |
+| `SNAPSHOT_PLAYERS` | Firestore | `players` 更新 | — | region の提出状況・生存表示 |
+| `SNAPSHOT_EVENTS` | Firestore | `recentEvents` | — | 結果テキスト（画面 ID は不変） |
+| `ROLE_DECRYPTED` | クライアント | `myRoleId` | `secrets/role` 読取 | `role-reveal` / night 可否 |
+| `DIVINE_UPDATED` | Firestore | `divineLatest` | `secrets/divine` | `cap:role-divine` |
+| `HOST_SET_TIE_POLICY` | ホスト | — | `settings.tieVotePolicy` | `lobby` 内 |
+| `HOST_START_GAME` | ホスト | `busy`, `myRoleId`? | 配役 secrets 書込, `sessionStorage` 配役, `status`→`playing`, `phase`→`night` | `lobby`→`match/night` |
+| `PLAYER_SUBMIT_NIGHT` | 生存者 | — | `players/{uid}.nightAction` | 同一 `match/night` |
+| `PLAYER_SUBMIT_VOTE` | 生存者 | — | `players/{uid}.voteTarget` | 同一 `match/vote` |
+| `HOST_ADVANCE` | ホスト | `busy`/`error` | transaction: core `advancePhase`, room/players/events 更新 | §1 TLA 表どおり |
+| `OP_FAIL` | 各操作 | `error`, `busy` false | — | 画面 ID 不変 |
+
+#### `HOST_ADVANCE` と Optimistic Offline Lock（`progress.version`）
+
+[`hostAdvanceTransaction.ts`](../apps/web/src/hostAdvanceTransaction.ts) が Firestore transaction 内で **読んだ version と一致する room** だけを進める直列化（OOL）を行う。
+
+| ステップ | Record 上の効果 |
+|----------|-----------------|
+| read | `version ← room.progress?.version ?? 0` |
+| compute | `stateFromRoom` → `hostAdvance` / `advancePhase`（[`gameHost.ts`](../apps/web/src/gameHost.ts)） |
+| write players | 生存変化・`nightAction`/`voteTarget` リセット |
+| write secrets | 占い `extractDivineReveals` → `players/{seer}/secrets/divine` |
+| write event | `events/e{version+1}`、`type: host_advance`、payload に public イベント列 |
+| write room | `phase`, `day`, `status`, `winner`, `publicState.*`, **`progress.version: version + 1`** |
+
+競合時は transaction 再試行または `OP_FAIL`。Presentation 上は `HOST_ADVANCE` 発火から `SNAPSHOT_ROOM` で §1 の画面遷移が確定するまで **`busy`（`G:advance_busy`）** でホスト進行を抑止する。
+
+| イベント | 発火者 | Record 変化（要約） |
+|----------|--------|---------------------|
+| `PLAYER_SUBMIT_NIGHT` | 生存者（`cap:alive-action`） | `players/{uid}.nightAction` |
+| `PLAYER_SUBMIT_VOTE` | 生存者（`cap:alive-action`） | `players/{uid}.voteTarget` |
+| `SNAPSHOT_ROOM` | Firestore listener | `room` ドキュメント全体（`status` / `phase` / `progress` 含む） |
+| `SNAPSHOT_PLAYERS` | Firestore listener | `players` コレクション |
+| `SNAPSHOT_EVENTS` | Firestore listener | `events` クエリ（直近解決表示用） |
+
+### 3.2 Mermaid（画面レベル + ホスト/プレイヤーイベント）
+
+```mermaid
+stateDiagram-v2
+  direction TB
+
+  [*] --> entry: 初期
+
+  entry --> in_room_sync: CREATE_ROOM / JOIN_ROOM\n[set joinedRoomId]
+
+  state in_room_sync {
+    [*] --> wait_record
+    wait_record --> lobby: SNAPSHOT_ROOM\n[room.status=waiting]
+    wait_record --> match: SNAPSHOT_ROOM\n[room.status=playing]
+    wait_record --> results: SNAPSHOT_ROOM\n[room.status=finished]
+    wait_record --> missing: SNAPSHOT_ROOM\n[room absent 永続]
+
+    state match {
+      [*] --> night: phase=night
+      night --> day: HOST_ADVANCE\n/ ResolveNight 継続
+      day --> vote: HOST_ADVANCE\n/ AdvanceDay
+      vote --> night: HOST_ADVANCE\n/ ResolveVote 継続\n[day++]
+      night --> results: HOST_ADVANCE\n/ ResolveNight 終了
+      vote --> results: HOST_ADVANCE\n/ ResolveVote 終了
+    }
+  }
+
+  lobby --> match: HOST_START_GAME
+  entry --> lobby: 同上（snapshot 後）
+
+  results --> [*]: 将来: 退室 UI 未定義
+
+  note right of in_room_sync
+    joinedRoomId ≠ null ∧ room === null
+    の間は wait_record（§4）
+  end note
+```
+
+```mermaid
+stateDiagram-v2
+  direction LR
+
+  state parallel_regions <<parallel>> {
+    state cap_host {
+      [*] --> off
+      off --> on: cap:host guard
+      on --> off: ¬cap:host
+    }
+    state cap_role_divine {
+      [*] --> off
+      off --> on: cap:role-divine guard
+      on --> off: 条件外
+    }
+    state cap_alive_action {
+      [*] --> off
+      off --> on: cap:alive-action guard
+      on --> off: 条件外
+    }
+  }
+```
+
+orthogonal 配置（概念）: `lobby` / `match/*` / `results` の **compound state の内部**で上記 parallel regions が常に存在し、各 orthogonality の on/off は §1.1 の guard のみで決まる（画面 ID の遷移とは独立）。
+
+```mermaid
+stateDiagram-v2
+  direction TB
+  state compound_in_room {
+    state screen_lobby <<choice>>
+    [*] --> screen_lobby
+    screen_lobby --> lobby: deriveScreenId=lobby
+    screen_lobby --> match_compound: deriveScreenId=match/*
+    screen_lobby --> results: deriveScreenId=results
+    screen_lobby --> in_room_guarded: guard≠ok
+
+    state match_compound {
+      [*] --> night
+      night --> day
+      day --> vote
+      vote --> night
+    }
+    state parallel_ui <<parallel>> {
+      state cap_host { off --> on }
+      state cap_role_divine { off --> on }
+      state cap_alive_action { off --> on }
+    }
+  }
+```
+
+プレイヤー提出は **画面を変えず** `players` 行だけ更新する。ホスト `HOST_ADVANCE` だけが `rooms.status` / `phase` / `day` を core 規則で更新する。
+
+## 4. Guard と未定義合成状態
+
+core [`invariants.ts`](../packages/core/src/invariants.ts) / TLA `TypeInvariant` と揃えた **非法合成** と、UI が明示すべき **瞬間状態**（extended state 上の明示 guard）。
+
+### 4.0 TLA `Inv_*` / core と presentation guard の対応
+
+| TLA invariant | core `assertInvariants`（相当） | Record 上の違反シグナル | Presentation guard / 扱い |
+|---------------|--------------------------------|-------------------------|---------------------------|
+| `Inv_WaitingPhaseNull` | （型・書込経路で担保） | `waiting` ∧ `phase ≠ null` | `G:waiting_has_phase` → `in_room` エラー UI |
+| `Inv_PlayingHasPhase` | 進行経路で `phase` 非 null | `playing` ∧ `phase = null` | `G:playing_null_phase` |
+| `Inv_FinishedPhaseNull` | `finished` ⇒ `phase === null` | `finished` ∧ `phase ≠ null` | `G:finished_has_phase` |
+| `Inv_NullPhaseOnlyWhenIdle` | 上記と整合 | `phase = null` ∧ `status = playing` | `G:playing_null_phase` と同義 |
+| `Inv_WinnerImpliesFinished` | `winner` あり ⇒ `status === finished` | `winner` 設定済み ∧ `playing` | 通常到達しない；`G:playing_null_phase` 系と同様にエラー |
+| `Inv_WinPendingWhilePlaying` | playing 中に勝敗確定カウント | 人数と `status`/`winner` の不整合 | ホスト進行・Rules 側；UI は snapshot 異常として扱う |
+| `Inv_PlayingWinDetection` | playing 中 `wolves=0` やパリティ | 同上 | 同上 |
+| （TLA に無い） | 死者の `vote`/`nightAction` | `players` 行 | Rules 拒否；`cap:alive-action` off |
+| （TLA に無い） | vote 以外で `locked` 投票 | `players` 行 | core が進行時にリセット；UI は phase で region 制御 |
+
+Session-only（Record invariant の外）:
+
+| Guard ID | 条件 | 推奨 UI 意味 | 現行 `App.tsx` |
+|----------|------|--------------|----------------|
+| `G:in_room_no_room` | `joinedRoomId ≠ null` ∧ `room === null` | ロード中 or 削除済み部屋 | ヘッダのみ。`lobby`/`match` 未表示（§4.1） |
+| `G:auth_pending` | `joinedRoomId ≠ null` ∧ `uid === null` | 認証待ち | `ensureAuth` 完了前も `in_room_no_room` と同様の空洞になりうる |
+| `G:playing_null_phase` | `status=playing` ∧ `phase=null` | データ破損・競合 | 未処理（何も出ない） |
+| `G:waiting_has_phase` | `status=waiting` ∧ `phase≠null` | 同上 | 未処理 |
+| `G:finished_has_phase` | `status=finished` ∧ `phase≠null` | 同上（TLA: `Inv_FinishedPhaseNull` 違反） | 未処理 |
+| `G:host_no_assignments` | `HOST_ADVANCE` ∧ sessionStorage 欠落 | 操作不可・エラー | `error` メッセージ |
+| `G:host_not_host` | 非ホストが進行 API を叩く | Rules で拒否 | ボタン非表示 |
+| `G:advance_busy` | `busy` ∧ 進行中 | 二重提交防止 | ボタン `disabled` |
+
+### 4.1 Extended state: `joinedRoomId ∧ room === null`
+
+次を区別するには **追加信号** が要る（現行は未保持）。
+
+| 部分状態 | 判定 | 推奨遷移先 UI |
+|----------|------|----------------|
+| 初回 snapshot 待ち | `joinedRoomId` 直後、unsubscribe 前 | `room_loading`（スピナー + 部屋コード表示） |
+| 部屋ドキュメントなし | snapshot で `exists() === false` | `room_missing`（エラー + `entry` へ戻る） |
+| リスナー切断 | アプリ bug / 権限 | `room_error` |
+
+提案 `deriveScreenId` 拡張:
+
+```ts
+if (joinedRoomId && room === null) {
+  if (roomListenState === 'pending') return { screen: 'in_room', guard: 'G:in_room_no_room_loading' };
+  if (roomListenState === 'absent') return { screen: 'in_room', guard: 'G:in_room_no_room_missing' };
+}
+```
+
+### 4.2 `cap:alive-action` と core 境界
+
+- **夜**: `setNightAction` は `phase === 'night'`、生存、`nightActionKind` あり、初夜占い設定を満たす場合のみ（[`night.ts`](../packages/core/src/game/night.ts) `canActAtNight`）。
+- **投票**: `setVote` は `phase === 'vote'` かつ生存者のみ。
+- 死者・無能力役の UI は region `off`。現行実装は guard を UI 側で厳密にしていないため、statechart 実装時は **region guard を正本** にする。
+
+## 5. 参照
+
+|  artifact | パス |
+|-----------|------|
+| 現行 UI 分岐 | [`apps/web/src/App.tsx`](../apps/web/src/App.tsx)（`!joinedRoomId`, `room?.status`） |
+| ドメイン型 | [`packages/core/src/types.ts`](../packages/core/src/types.ts) `GameState` |
+| フェーズ進行 | [`packages/core/src/game/advance.ts`](../packages/core/src/game/advance.ts) |
+| ホスト transaction | [`apps/web/src/hostAdvanceTransaction.ts`](../apps/web/src/hostAdvanceTransaction.ts) |
+| TLA 抽象機械 | [`formal/GamePhase.tla`](../formal/GamePhase.tla) |
