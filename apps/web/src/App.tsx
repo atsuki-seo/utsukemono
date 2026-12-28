@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection,
   doc,
@@ -29,8 +29,20 @@ import {
   type RoomListenState,
   type RoomSnapshot,
 } from './presentation/index.js';
+import {
+  assignmentsStorageKey,
+  clearHostAssignments,
+  clearRoomSession,
+  hasHostAssignments,
+  readRoomSession,
+  writeRoomSession,
+} from './session/roomSession.js';
+import { decideResumePlayerTouch } from './session/resumePlayer.js';
 
 const COLORS = ['#e85d4c', '#4cae8f', '#5b8def', '#e8b84a', '#b06ad4', '#6ad4b0'];
+
+const HOST_NO_ASSIGNMENTS_MSG =
+  'ホスト用配役がこの端末にありません。フェーズ進行はゲームを開始した端末でのみ行えます。';
 
 function roomCode(): string {
   return Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -53,6 +65,7 @@ export function App() {
     { id: string; payload: { events?: GameEvent[] } }[]
   >([]);
   const [divineLatest, setDivineLatest] = useState<DivineReveal | null>(null);
+  const resumePlayerTouchedRef = useRef(false);
 
   const rulePack = useMemo(
     () => getRulePack(room?.meta.rulePackId ?? defaultRulePack.id),
@@ -93,8 +106,86 @@ export function App() {
   );
 
   useEffect(() => {
-    ensureAuth().then(setUid);
+    void ensureAuth().then((id) => {
+      setUid(id);
+      const saved = readRoomSession();
+      if (saved) {
+        setJoinedRoomId(saved.roomId);
+        setRoomId(saved.roomId);
+        setDisplayName(saved.displayName);
+        setColor(saved.color);
+      }
+    });
   }, []);
+
+  const leaveRoom = useCallback(() => {
+    const code = joinedRoomId;
+    if (code) clearHostAssignments(code);
+    clearRoomSession();
+    resumePlayerTouchedRef.current = false;
+    setJoinedRoomId(null);
+    setRoomId('');
+    setDisplayName('');
+    setColor(COLORS[0]!);
+    setRoom(null);
+    setRoomListenState('pending');
+    setPlayers([]);
+    setMyRoleId(null);
+    setTargetId('');
+    setError(null);
+    setBusy(false);
+    setRecentEvents([]);
+    setDivineLatest(null);
+  }, [joinedRoomId]);
+
+  useEffect(() => {
+    if (!uid || !joinedRoomId || roomListenState !== 'ready' || !room) return;
+    if (resumePlayerTouchedRef.current) return;
+
+    const playerRowExists = players.some((p) => p.id === uid);
+    const decision = decideResumePlayerTouch({
+      playerRowExists,
+      roomStatus: room.status as 'waiting' | 'playing' | 'finished',
+    });
+
+    if (decision.action === 'restore_session_only') {
+      resumePlayerTouchedRef.current = true;
+      return;
+    }
+
+    resumePlayerTouchedRef.current = true;
+    const name = displayName.trim();
+    if (!name) return;
+    void setDoc(
+      doc(db, 'rooms', joinedRoomId, 'players', uid),
+      {
+        displayName: name,
+        color,
+        isAlive: true,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    ).catch((e) => {
+      setError(e instanceof Error ? e.message : '再接続に失敗しました');
+    });
+  }, [uid, joinedRoomId, roomListenState, room, players, displayName, color]);
+
+  const hostAssignmentsMissing =
+    Boolean(joinedRoomId) &&
+    capabilityRegions.host &&
+    room?.status === 'playing' &&
+    !hasHostAssignments(joinedRoomId!);
+
+  const roomHeader = (
+    <header className="room-header">
+      <p className="tagline">
+        部屋 {joinedRoomId} · {auth.currentUser?.uid?.slice(0, 6)}
+      </p>
+      <button type="button" className="secondary leave-room" onClick={leaveRoom}>
+        退室
+      </button>
+    </header>
+  );
 
   useEffect(() => {
     if (!joinedRoomId) {
@@ -211,6 +302,13 @@ export function App() {
       });
       setJoinedRoomId(code);
       setRoomId(code);
+      writeRoomSession({
+        v: 1,
+        roomId: code,
+        displayName: displayName.trim() || 'ホスト',
+        color,
+      });
+      resumePlayerTouchedRef.current = true;
     } catch (e) {
       setError(e instanceof Error ? e.message : '部屋作成に失敗しました');
     } finally {
@@ -247,6 +345,13 @@ export function App() {
         { merge: true },
       );
       setJoinedRoomId(code);
+      writeRoomSession({
+        v: 1,
+        roomId: code,
+        displayName: name,
+        color,
+      });
+      resumePlayerTouchedRef.current = true;
     } catch (e) {
       setError(e instanceof Error ? e.message : '入室に失敗しました');
     } finally {
@@ -270,7 +375,7 @@ export function App() {
       );
       const { secrets } = await buildStartPayload(assignments);
       sessionStorage.setItem(
-        `utsukemono:assignments:${joinedRoomId}`,
+        assignmentsStorageKey(joinedRoomId),
         JSON.stringify(assignments),
       );
       for (const a of assignments) {
@@ -322,11 +427,15 @@ export function App() {
 
   const hostAdvancePhase = useCallback(async () => {
     if (!joinedRoomId || !capabilityRegions.host || !room || !uid) return;
+    if (!hasHostAssignments(joinedRoomId)) {
+      setError(HOST_NO_ASSIGNMENTS_MSG);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const rawAssign = sessionStorage.getItem(`utsukemono:assignments:${joinedRoomId}`);
-      if (!rawAssign) throw new Error('ホスト用配役がありません（開始した端末で操作してください）');
+      const rawAssign = sessionStorage.getItem(assignmentsStorageKey(joinedRoomId));
+      if (!rawAssign) throw new Error(HOST_NO_ASSIGNMENTS_MSG);
       const assignments = JSON.parse(rawAssign) as {
         playerId: string;
         roleId: string;
@@ -388,15 +497,17 @@ export function App() {
     );
   }
 
+  const showBackToEntry =
+    screenProjection.screen === 'in_room' &&
+    screenProjection.guard !== 'G:in_room_no_room_loading' &&
+    screenProjection.guard !== 'G:auth_pending';
+
   if (screenProjection.screen === 'in_room') {
     return (
       <div className="app">
         <h1 className="brand">Utsukemono</h1>
-        <p className="tagline">
-          部屋 {joinedRoomId} · {auth.currentUser?.uid?.slice(0, 6)}
-        </p>
+        {roomHeader}
         {error && <p className="error">{error}</p>}
-        {/* TODO(ux): copy/spinner per G:* — product choice; see presentation-statechart §4.1 */}
         <div className="card">
           <p className="phase">
             {screenProjection.guard === 'G:in_room_no_room_loading' && '部屋を読み込み中…'}
@@ -407,6 +518,11 @@ export function App() {
             {screenProjection.guard === 'G:finished_has_phase' && '部屋データが不正です（終了）'}
             {screenProjection.guard === 'G:in_room_no_room' && '部屋に接続できません'}
           </p>
+          {showBackToEntry && (
+            <button type="button" className="secondary" onClick={leaveRoom}>
+              トップへ戻る
+            </button>
+          )}
         </div>
       </div>
     );
@@ -415,10 +531,9 @@ export function App() {
   return (
     <div className="app">
       <h1 className="brand">Utsukemono</h1>
-      <p className="tagline">
-        部屋 {joinedRoomId} · {auth.currentUser?.uid?.slice(0, 6)}
-      </p>
+      {roomHeader}
       {error && <p className="error">{error}</p>}
+      {hostAssignmentsMissing && <p className="warn">{HOST_NO_ASSIGNMENTS_MSG}</p>}
 
       {screenProjection.screen === 'lobby' && room && (
         <>
@@ -594,7 +709,11 @@ export function App() {
 
           {capabilityRegions.host && (
             <div className="card">
-              <button type="button" disabled={busy} onClick={hostAdvancePhase}>
+              <button
+                type="button"
+                disabled={busy || hostAssignmentsMissing}
+                onClick={hostAdvancePhase}
+              >
                 {room.phase === 'night'
                   ? '夜を明かす'
                   : room.phase === 'day'
@@ -613,6 +732,9 @@ export function App() {
             勝者:{' '}
             {rulePack.factions.find((f) => f.id === room.winner?.factionId)?.label ?? '—'}
           </p>
+          <button type="button" className="secondary" onClick={leaveRoom}>
+            トップへ戻る
+          </button>
         </div>
       )}
     </div>
