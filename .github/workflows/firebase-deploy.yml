@@ -1,0 +1,112 @@
+name: Firebase deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'firestore.rules'
+      - 'firebase.json'
+      - '.firebaserc'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: path filter
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hosting: ${{ steps.filter.outputs.hosting }}
+      rules: ${{ steps.filter.outputs.rules }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            hosting:
+              - 'apps/web/**'
+              - 'packages/core/**'
+              - 'firebase.json'
+              - '.firebaserc'
+              - 'package.json'
+              - 'package-lock.json'
+            rules:
+              - 'firestore.rules'
+              - 'firebase.json'
+
+  verify:
+    name: game oracle
+    needs: changes
+    if: needs.changes.outputs.hosting == 'true' || needs.changes.outputs.rules == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: npm run test:game
+        run: npm run test:game
+
+  deploy:
+    name: firebase deploy
+    needs: [changes, verify]
+    if: success() && (needs.changes.outputs.hosting == 'true' || needs.changes.outputs.rules == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - name: Write production web env
+        if: needs.changes.outputs.hosting == 'true'
+        run: |
+          cat > apps/web/.env <<EOF
+          VITE_FIREBASE_API_KEY=${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN=${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID=${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET=${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID=${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID=${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_USE_FIREBASE_EMULATOR=false
+          EOF
+      - name: Build web and core
+        if: needs.changes.outputs.hosting == 'true'
+        run: npm run build
+      - id: auth
+        name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+      - name: Install Firebase CLI
+        run: npm exec firebase -- version
+      - name: Deploy targets
+        env:
+          DEPLOY_HOSTING: ${{ needs.changes.outputs.hosting }}
+          DEPLOY_RULES: ${{ needs.changes.outputs.rules }}
+        run: |
+          only=()
+          if [[ "$DEPLOY_HOSTING" == true ]]; then only+=("hosting"); fi
+          if [[ "$DEPLOY_RULES" == true ]]; then only+=("firestore"); fi
+          joined=$(IFS=,; echo "${only[*]}")
+          echo "firebase deploy --only $joined"
+          npm exec firebase -- deploy --only "$joined" --non-interactive
