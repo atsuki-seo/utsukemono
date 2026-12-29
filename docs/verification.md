@@ -76,8 +76,34 @@ rules. If you add a path here, update **all three** columns in the same PR.
 | `.github/workflows/game-verification.yml` | yes | — | — |
 | `.pre-commit-config.yaml` | — | (self) | — |
 
-**CI workflow:** [`.github/workflows/game-verification.yml`](../.github/workflows/game-verification.yml)
-runs four jobs: core build, core vitest, TLC, rules (parallel).
+### Firebase CD path patterns (main deploy)
+
+These patterns gate [`.github/workflows/firebase-deploy.yml`](../.github/workflows/firebase-deploy.yml)
+on `push` to `main`. They are **not** the same as game-verification paths: `apps/web/**`
+deploys without starting the game-verification workflow. The deploy workflow still runs
+`npm run test:game` on the same commit before `firebase deploy`.
+
+Keep this table aligned with [`scripts/ci-deploy-paths.sh`](../scripts/ci-deploy-paths.sh)
+and the `dorny/paths-filter` blocks in the deploy workflow.
+
+| Path pattern | Triggers deploy workflow | Hosting job | Firestore rules job |
+|--------------|--------------------------|-------------|---------------------|
+| `apps/web/**` | yes | yes | no |
+| `packages/core/**` | yes | yes | no |
+| `firestore.rules` | yes | no | yes |
+| `firebase.json` | yes | yes | yes |
+| `.firebaserc` | yes | yes | no |
+| `package.json` | yes | yes | no |
+| `package-lock.json` | yes | yes | no |
+| `formal/**` | no | no | no |
+| `docs/**` | no | no | no |
+| `tests/rules/**` | no | no | no |
+
+**Game-verification workflow:** [`.github/workflows/game-verification.yml`](../.github/workflows/game-verification.yml)
+runs four jobs on its own path filter: core build, core vitest, TLC, rules (parallel).
+
+**Firebase deploy workflow:** verify (`test:game`) then conditional `firebase deploy --only`
+(`hosting`, `firestore`, or both). See [deploy.md](deploy.md#continuous-deployment-github-actions).
 
 **Git hooks (opt-in):** see [Git hooks](#git-hooks-opt-in) below.
 
