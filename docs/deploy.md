@@ -84,5 +84,3 @@ git diff --name-only origin/main...HEAD | ./scripts/ci-deploy-paths.sh --stdin
 ```
 
 Outputs `workflow=`, `hosting=`, `rules=`, and `only=` aligned with CI.
-
-<!-- cd-oracle-docs-only -->
