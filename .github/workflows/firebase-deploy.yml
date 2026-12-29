@@ -101,8 +101,8 @@ jobs:
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
-      - name: Install Firebase CLI
-        run: npm exec firebase -- version
+      - name: Firebase CLI
+        run: npx firebase --version
       - name: Deploy targets
         env:
           DEPLOY_HOSTING: ${{ needs.changes.outputs.hosting }}
@@ -113,4 +113,4 @@ jobs:
           if [[ "$DEPLOY_RULES" == true ]]; then only+=("firestore"); fi
           joined=$(IFS=,; echo "${only[*]}")
           echo "firebase deploy --only $joined"
-          npm exec firebase -- deploy --only "$joined" --non-interactive
+          npx firebase deploy --only "$joined" --non-interactive
