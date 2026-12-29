@@ -1,7 +1,9 @@
 import { rulePackJpStandard } from '@utsukemono/core';
 import { describe, expect, it } from 'vitest';
 import { deriveCapabilityRegions } from '../src/presentation/deriveCapabilityRegions.js';
+import { deriveLayoutZones } from '../src/presentation/deriveLayoutZones.js';
 import { deriveScreenId } from '../src/presentation/deriveScreenId.js';
+import { CAPABILITY_LAYOUT_SLOTS } from '../src/presentation/types.js';
 import type { PresentationInput, RoomSnapshot } from '../src/presentation/types.js';
 
 const rulePack = rulePackJpStandard;
@@ -161,5 +163,37 @@ describe('deriveCapabilityRegions', () => {
       ),
     };
     expect(deriveCapabilityRegions(dead, rulePack).aliveAction).toBe(false);
+  });
+});
+
+describe('deriveLayoutZones', () => {
+  it('entry pick vs host path', () => {
+    const projection = { screen: 'entry' as const, guard: 'ok' as const };
+    const input = baseInput({ joinedRoomId: null });
+    const caps = deriveCapabilityRegions(input, rulePack);
+    expect(deriveLayoutZones(projection, input, caps, 'pick')['layout:entry-path']).toBe(true);
+    expect(deriveLayoutZones(projection, input, caps, 'host')['layout:entry-host']).toBe(true);
+    expect(deriveLayoutZones(projection, input, caps, 'host')['layout:match-ll']).toBe(false);
+  });
+
+  it('lobby and match Feign-style zones', () => {
+    const lobby = deriveScreenId(baseInput());
+    const caps = deriveCapabilityRegions(baseInput(), rulePack);
+    const lobbyZones = deriveLayoutZones(lobby, baseInput(), caps, 'pick');
+    expect(lobbyZones['layout:lobby-aside']).toBe(true);
+    expect(lobbyZones['layout:lobby-main']).toBe(true);
+
+    const match = deriveScreenId(
+      baseInput({ room: baseRoom({ status: 'playing', phase: 'night', day: 1 }) }),
+    );
+    const matchZones = deriveLayoutZones(match, baseInput(), caps, 'pick');
+    expect(matchZones['layout:match-ul']).toBe(true);
+    expect(matchZones['layout:match-lr']).toBe(true);
+    expect(matchZones['layout:match-ll']).toBe(false);
+  });
+
+  it('CAPABILITY_LAYOUT_SLOTS documents cap placement', () => {
+    expect(CAPABILITY_LAYOUT_SLOTS.host).toContain('layout:lobby-main');
+    expect(CAPABILITY_LAYOUT_SLOTS.roleDivine).toEqual(['layout:match-lr']);
   });
 });

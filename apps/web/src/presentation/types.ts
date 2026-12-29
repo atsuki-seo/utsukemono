@@ -57,3 +57,35 @@ export type CapabilityRegions = {
   roleDivine: boolean;
   aliveAction: boolean;
 };
+
+/** Feign-style Host / Join path on `entry` (Session UI; not a ScreenId). */
+export type EntryPath = 'pick' | 'host' | 'join';
+
+export type LayoutZoneId =
+  | 'layout:shell-header'
+  | 'layout:entry-brand'
+  | 'layout:entry-path'
+  | 'layout:entry-profile'
+  | 'layout:entry-host'
+  | 'layout:entry-join'
+  | 'layout:in-room-guard'
+  | 'layout:lobby-aside'
+  | 'layout:lobby-main'
+  | 'layout:lobby-host-hint'
+  | 'layout:match-ul'
+  | 'layout:match-ll'
+  | 'layout:match-lr'
+  | 'layout:match-stage'
+  | 'layout:results-main';
+
+export type LayoutZones = Record<LayoutZoneId, boolean>;
+
+/** Where each cap:* mounts when `on` (Feign→Utsukemono layout contract). */
+export const CAPABILITY_LAYOUT_SLOTS: Record<
+  keyof CapabilityRegions,
+  readonly LayoutZoneId[]
+> = {
+  host: ['layout:lobby-main', 'layout:match-stage'],
+  roleDivine: ['layout:match-lr'],
+  aliveAction: ['layout:match-stage'],
+};

@@ -19,8 +19,10 @@ import {
 import { commitHostAdvance } from './hostAdvanceTransaction.js';
 import { useRoomRecord } from './container/useRoomRecord.js';
 import type { CopyContext } from './copy/index.js';
+import type { EntryPath } from './presentation/types.js';
 import {
   deriveCapabilityRegions,
+  deriveLayoutZones,
   deriveScreenId,
 } from './presentation/index.js';
 import {
@@ -57,6 +59,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [targetId, setTargetId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [entryPath, setEntryPath] = useState<EntryPath>('pick');
   const resumePlayerTouchedRef = useRef(false);
 
   const record = useRoomRecord({
@@ -94,6 +97,11 @@ export function App() {
     [presentationInput, rulePack],
   );
 
+  const layoutZones = useMemo(
+    () => deriveLayoutZones(screenProjection, presentationInput, capabilityRegions, entryPath),
+    [screenProjection, presentationInput, capabilityRegions, entryPath],
+  );
+
   useEffect(() => {
     void ensureAuth().then((id) => {
       setUid(id);
@@ -119,6 +127,7 @@ export function App() {
     setTargetId('');
     setError(null);
     setBusy(false);
+    setEntryPath('pick');
   }, [joinedRoomId]);
 
   useEffect(() => {
@@ -359,12 +368,15 @@ export function App() {
   if (screenProjection.screen === 'entry') {
     return (
       <EntryView
+        layoutZones={layoutZones}
+        entryPath={entryPath}
         displayName={displayName}
         color={color}
         roomId={roomId}
         busy={busy}
         error={error}
         colorOptions={PLAYER_COLOR_OPTIONS}
+        onEntryPathChange={setEntryPath}
         onDisplayNameChange={setDisplayName}
         onColorChange={setColor}
         onRoomIdChange={setRoomId}
@@ -379,9 +391,13 @@ export function App() {
     screenProjection.guard !== 'G:in_room_no_room_loading' &&
     screenProjection.guard !== 'G:auth_pending';
 
+  const roomShellWide =
+    screenProjection.screen === 'lobby' || screenProjection.screen.startsWith('match/');
+
   if (screenProjection.screen === 'in_room') {
     return (
       <RoomShell
+        showShellHeader={layoutZones['layout:shell-header']}
         roomCode={joinedRoomId}
         error={error}
         warn={null}
@@ -400,6 +416,8 @@ export function App() {
 
   return (
     <RoomShell
+      wide={roomShellWide}
+      showShellHeader={layoutZones['layout:shell-header']}
       roomCode={joinedRoomId}
       error={error}
       warn={warn}
@@ -407,6 +425,7 @@ export function App() {
     >
       {screenProjection.screen === 'lobby' && record.room && (
         <LobbyView
+          layoutZones={layoutZones}
           room={record.room}
           players={record.players}
           rulePack={rulePack}
@@ -419,6 +438,7 @@ export function App() {
 
       {screenProjection.screen.startsWith('match/') && record.room && (
         <MatchView
+          layoutZones={layoutZones}
           screen={screenProjection.screen as 'match/night' | 'match/day' | 'match/vote'}
           room={record.room}
           players={record.players}
@@ -440,7 +460,12 @@ export function App() {
       )}
 
       {screenProjection.screen === 'results' && record.room && (
-        <ResultsView room={record.room} rulePack={rulePack} onLeaveRoom={leaveRoom} />
+        <ResultsView
+          layoutZones={layoutZones}
+          room={record.room}
+          rulePack={rulePack}
+          onLeaveRoom={leaveRoom}
+        />
       )}
     </RoomShell>
   );

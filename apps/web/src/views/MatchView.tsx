@@ -8,6 +8,7 @@ import {
   formatPhaseHeading,
   type CopyContext,
 } from '../copy/index.js';
+import type { LayoutZones } from '../presentation/types.js';
 import type { PlayerRow } from '../gameHost.js';
 import type {
   CapabilityRegions,
@@ -20,7 +21,8 @@ import { PlayerRoster } from './PlayerRoster.js';
 type MatchScreen = Extract<ScreenId, 'match/night' | 'match/day' | 'match/vote'>;
 
 type Props = {
-  screen: MatchScreen; // Screen projection id（将来の phase 別レイアウト用）
+  layoutZones: LayoutZones;
+  screen: MatchScreen;
   room: RoomSnapshot;
   players: PlayerRow[];
   rulePack: RulePack;
@@ -47,6 +49,7 @@ function hostAdvanceLabel(phase: RoomSnapshot['phase']): string {
 
 export function MatchView(props: Props) {
   const {
+    layoutZones,
     screen,
     room,
     players,
@@ -68,88 +71,123 @@ export function MatchView(props: Props) {
   const aliveTargets = players.filter((p) => p.isAlive && p.id !== uid);
 
   return (
-    <div className="match-view" data-screen={screen}>
-      <div className="card">
-        <p className="phase">{formatPhaseHeading(room)}</p>
-        <PlayerRoster players={players} />
-      </div>
-
-      {submissionRows.length > 0 && (
-        <div className="card">
-          <strong>提出状況（生存者）</strong>
-          <ul className="players">
-            {submissionRows.map((row) => (
-              <li key={row.playerId}>
-                <span className="swatch" style={{ background: row.color }} />
-                {row.displayName}: {row.statusLabel}
-              </li>
+    <div className="match-dashboard" data-screen={screen}>
+      {layoutZones['layout:match-ul'] && (
+        <aside className="card layout-zone layout-match-ul" data-layout-zone="layout:match-ul">
+          <p className="phase">役職構成</p>
+          <div className="role-grid role-deck compact">
+            {rulePack.roles.map((r) => (
+              <div
+                key={r.id}
+                className={`role-item faction-${r.factionId}`}
+                data-faction={r.factionId}
+              >
+                <strong>{r.ui.label}</strong>
+              </div>
             ))}
-          </ul>
-        </div>
+          </div>
+        </aside>
       )}
 
-      {resolutionLines.length > 0 && (
-        <div className="card">
-          <strong>直近の結果</strong>
-          {resolutionLines.map((line) => (
-            <p key={line.key}>{line.text}</p>
-          ))}
-        </div>
-      )}
+      {layoutZones['layout:match-stage'] && (
+        <section className="layout-zone layout-match-stage" data-layout-zone="layout:match-stage">
+          <div className="card">
+            <p className="phase">{formatPhaseHeading(room)}</p>
+            <PlayerRoster players={players} />
+          </div>
 
-      {capabilityRegions.roleDivine && divineLatest && (
-        <div className="card cap-region-divine">
-          <strong>占い結果（あなたのみ）</strong>
-          <p>{formatDivineReveal(divineLatest, copyContext)}</p>
-        </div>
-      )}
-
-      {myRoleCard && (
-        <div className="card cap-region-role-self">
-          <strong>あなたの役職</strong>
-          <p className="role-self-label">{myRoleCard.label}</p>
-          <p>{myRoleCard.description}</p>
-        </div>
-      )}
-
-      {capabilityRegions.aliveAction && (
-        <div className="card cap-region-alive-action">
-          <label htmlFor="target">対象プレイヤー</label>
-          <select
-            id="target"
-            value={targetId}
-            onChange={(e) => props.onTargetIdChange(e.target.value)}
-          >
-            <option value="">選択...</option>
-            {aliveTargets.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.displayName}
-              </option>
-            ))}
-          </select>
-          {room.phase === 'night' && (
-            <button type="button" disabled={!targetId} onClick={props.onSubmitNight}>
-              夜の行動を提出
-            </button>
+          {submissionRows.length > 0 && (
+            <div className="card">
+              <strong>提出状況（生存者）</strong>
+              <ul className="players">
+                {submissionRows.map((row) => (
+                  <li key={row.playerId}>
+                    <span className="swatch" style={{ background: row.color }} />
+                    {row.displayName}: {row.statusLabel}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-          {room.phase === 'vote' && (
-            <button type="button" disabled={!targetId} onClick={props.onSubmitVote}>
-              投票する
-            </button>
+
+          {resolutionLines.length > 0 && (
+            <div className="card">
+              <strong>直近の結果</strong>
+              {resolutionLines.map((line) => (
+                <p key={line.key}>{line.text}</p>
+              ))}
+            </div>
           )}
-        </div>
+
+          {capabilityRegions.aliveAction && (
+            <div className="card cap-region-alive-action">
+              <label htmlFor="target">対象プレイヤー</label>
+              <select
+                id="target"
+                value={targetId}
+                onChange={(e) => props.onTargetIdChange(e.target.value)}
+              >
+                <option value="">選択...</option>
+                {aliveTargets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.displayName}
+                  </option>
+                ))}
+              </select>
+              {room.phase === 'night' && (
+                <button type="button" disabled={!targetId} onClick={props.onSubmitNight}>
+                  夜の行動を提出
+                </button>
+              )}
+              {room.phase === 'vote' && (
+                <button type="button" disabled={!targetId} onClick={props.onSubmitVote}>
+                  投票する
+                </button>
+              )}
+            </div>
+          )}
+
+          {capabilityRegions.host && (
+            <div className="card cap-region-host">
+              <button
+                type="button"
+                disabled={busy || hostAdvanceDisabled}
+                onClick={props.onHostAdvance}
+              >
+                {hostAdvanceLabel(room.phase)}
+              </button>
+            </div>
+          )}
+        </section>
       )}
 
-      {capabilityRegions.host && (
-        <div className="card cap-region-host">
-          <button
-            type="button"
-            disabled={busy || hostAdvanceDisabled}
-            onClick={props.onHostAdvance}
-          >
-            {hostAdvanceLabel(room.phase)}
-          </button>
-        </div>
+      {layoutZones['layout:match-lr'] && (
+        <aside className="layout-zone layout-match-lr" data-layout-zone="layout:match-lr">
+          <div className="card private-panel">
+            <p className="phase">メモ（あなたのみ）</p>
+            {myRoleCard && (
+              <div className="cap-region-role-self">
+                <strong>あなたの役職</strong>
+                <p className="role-self-label">{myRoleCard.label}</p>
+                <p>{myRoleCard.description}</p>
+              </div>
+            )}
+            {capabilityRegions.roleDivine && divineLatest && (
+              <div className="cap-region-divine">
+                <strong>占い結果</strong>
+                <p>{formatDivineReveal(divineLatest, copyContext)}</p>
+              </div>
+            )}
+            {resolutionLines.length > 0 && (
+              <div className="private-log">
+                <strong>記録</strong>
+                {resolutionLines.map((line) => (
+                  <p key={`lr-${line.key}`}>{line.text}</p>
+                ))}
+              </div>
+            )}
+          </div>
+        </aside>
       )}
     </div>
   );

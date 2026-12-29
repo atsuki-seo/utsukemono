@@ -77,6 +77,82 @@ body {
   padding: 1.25rem;
 }
 
+.app--wide {
+  max-width: min(960px, 100%);
+}
+
+.app--entry {
+  max-width: 420px;
+}
+
+.entry-path {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+button.link-back {
+  width: auto;
+  margin-bottom: 0.75rem;
+  padding: 0.35rem 0.6rem;
+  font-family: var(--font-caption);
+  font-size: 0.833rem;
+}
+
+.lobby-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.lobby-layout .layout-full {
+  grid-column: 1 / -1;
+}
+
+.match-dashboard {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.85fr) minmax(0, 2fr) minmax(140px, 0.85fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.match-dashboard .layout-match-ul,
+.match-dashboard .layout-match-lr {
+  margin-bottom: 0;
+}
+
+.match-dashboard .layout-match-stage .card:last-child {
+  margin-bottom: 0;
+}
+
+.role-deck.compact .role-item span {
+  display: none;
+}
+
+.role-item.faction-village {
+  border-color: #4a7ab8;
+}
+
+.role-item.faction-werewolf {
+  border-color: #b34a4a;
+}
+
+.private-panel .cap-region-role-self,
+.private-panel .cap-region-divine,
+.private-panel .private-log {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-muted);
+}
+
+@media (max-width: 720px) {
+  .lobby-layout,
+  .match-dashboard {
+    grid-template-columns: 1fr;
+  }
+}
+
 .brand {
   font-size: 1.167rem;
   font-weight: 700;

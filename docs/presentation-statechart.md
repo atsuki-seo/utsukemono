@@ -36,10 +36,42 @@ type PresentationInput = {
 
 ```ts
 function deriveScreenId(input: PresentationInput): ScreenProjection;
-function deriveCapabilityRegions(input: PresentationInput): CapabilityRegions;
+function deriveCapabilityRegions(input: PresentationInput, rulePack): CapabilityRegions;
+function deriveLayoutZones(
+  projection: ScreenProjection,
+  input: PresentationInput,
+  caps: CapabilityRegions,
+  entryPath: EntryPath,
+): LayoutZones;
 ```
 
-View は `deriveScreenId` の `screen` で分岐し、parallel region は `deriveCapabilityRegions` で各 UI ブロックの表示可否を決める（単一ツリー内の条件付きレンダリング；別 route ではない）。
+View は `deriveScreenId` の `screen` で分岐する。**layout zone**（`deriveLayoutZones`）が Feign 参照の画面枠（Host/Join、ロビー左右、対局ダッシュボード）を決め、**capability region**（`deriveCapabilityRegions`）がその枠の中に載せる操作ブロックの on/off を決める（単一ツリー内の条件付きレンダリング；別 route ではない）。
+
+Session の `entryPath: 'pick' | 'host' | 'join'` は ScreenId ではない（Feign の Host/Join 分岐）。`entry` 画面の layout zone だけが `entryPath` に依存する。
+
+### 0.1 ScreenId × Region 対応（layout zone + cap:*）
+
+| ScreenId | layout zone（常時 or 条件） | cap:*（`deriveCapabilityRegions`） | 主な View |
+|----------|----------------------------|-------------------------------------|-----------|
+| `entry` | `layout:entry-brand`；`layout:entry-path`（`entryPath=pick`）／`layout:entry-profile` + `layout:entry-host` or `layout:entry-join` | — | [`EntryView`](../apps/web/src/views/EntryView.tsx) |
+| `in_room` | `layout:shell-header`；`layout:in-room-guard` | — | [`InRoomView`](../apps/web/src/views/InRoomView.tsx) + [`RoomShell`](../apps/web/src/views/RoomShell.tsx) |
+| `lobby` | `layout:shell-header`；`layout:lobby-aside`（左＝参加者）；`layout:lobby-main`（右＝設定・役職一覧）；`layout:lobby-host-hint`（ホストのみ） | `cap:host` → 同票設定・開始（`layout:lobby-main`） | [`LobbyView`](../apps/web/src/views/LobbyView.tsx) |
+| `match/night` `match/day` `match/vote` | `layout:shell-header`；`layout:match-ul`（役職デック）；`layout:match-stage`（中央）；`layout:match-lr`（私人メモ）；`layout:match-ll` は **常に off**（チャットは [scope](scope.md) 外） | `cap:host`・`cap:alive-action` → `layout:match-stage`；`cap:role-divine` → `layout:match-lr` | [`MatchView`](../apps/web/src/views/MatchView.tsx) |
+| `results` | `layout:shell-header`；`layout:results-main` | — | [`ResultsView`](../apps/web/src/views/ResultsView.tsx) |
+
+cap:* の配置スロット正本: [`CAPABILITY_LAYOUT_SLOTS`](../apps/web/src/presentation/types.ts)。
+
+### 0.2 Feign Wiki → Utsukemono マッピング（レイアウトのみ・文言コピーなし）
+
+| Feign（[Host/Join](https://feign.fandom.com/wiki/Feign)、ロビー、in-game dashboards） | Utsukemono | 備考 |
+|----------------------------------------------------------------------------------------|------------|------|
+| 起動時 **Host** / **Join** の二択 | `entry` + `entryPath` + `layout:entry-path` / `layout:entry-host` / `layout:entry-join` | 表示名・色は Host/Join 共通（`layout:entry-profile`） |
+| ロビー **左**：参加者リスト | `layout:lobby-aside` + [`PlayerRoster`](../apps/web/src/views/PlayerRoster.tsx) | |
+| ロビー **右**：設定・役職・Start | `layout:lobby-main`（同票設定・役職グリッド・`cap:host` 開始） | Voting/Role Duration タイマーは [scope](scope.md) の予約のみで UI なし |
+| 対局 **左上**：役職デック（陣営枠色） | `layout:match-ul` + `role-deck`（`faction-village` / `faction-werewolf` 枠） | ランダム役は未実装（RulePack 固定一覧） |
+| 対局 **左下**：チャット | `layout:match-ll` **常に false** | [scope](scope.md)：チャット・通話は実装しない |
+| 対局 **右下**：私人メモ・役職メモ | `layout:match-lr`（自分の役職・占い・公開イベントの記録） | 死者役職の自動メモは results/イベント redaction に委ねる |
+| 対局 **中央**：進行・操作 | `layout:match-stage`（フェーズ、名簿、提出状況、夜/投票 UI、`cap:host` 進行） | |
 
 ```mermaid
 flowchart TB
@@ -49,6 +81,7 @@ flowchart TB
   subgraph pm [Presentation Model]
     DS[deriveScreenId]
     DR[deriveCapabilityRegions]
+    DL[deriveLayoutZones]
   end
   subgraph sources [入力]
     SES[Session useState]
@@ -59,9 +92,13 @@ flowchart TB
   REC --> DS
   SES --> DR
   REC --> DR
+  SES --> DL
+  DS --> DL
+  DR --> DL
   HOST -.->|HOST_ADVANCE のみ| REC
   DS --> JSX
   DR --> JSX
+  DL --> JSX
 ```
 
 ## 1. Screen projection（`deriveScreenId`）
@@ -116,13 +153,13 @@ type ScreenProjection =
 | `cap:role-divine` | 占い結果の本人表示 | `myRoleId` 復号済み ∧ 役職 `nightActionKind === 'divine'` |
 | `cap:alive-action` | 夜/投票の対象選択と提出 | `players[uid].isAlive` ∧ `room.status === 'playing'` ∧ `phase ∈ {night,vote}` ∧ （夜は core の `canActAtNight` 相当） |
 
-Region と現行 `App.tsx` の対応:
+Region と layout zone / View の対応:
 
-| Region | 現行 UI ブロック |
-|--------|------------------|
-| `cap:host` | ロビー: 同票設定・開始 / マッチ: フェーズ進行ボタン |
-| `cap:role-divine` | `secrets/divine` snapshot → 占い結果カード |
-| `cap:alive-action` | 対象 `select` + 夜提出 / 投票（※現行は生存者全員に UI を出すが、提出の有効性は Rules + core が判定） |
+| Region | layout zone | UI ブロック |
+|--------|-------------|-------------|
+| `cap:host` | `layout:lobby-main`, `layout:match-stage` | ロビー: 同票設定・開始 / マッチ: フェーズ進行ボタン |
+| `cap:role-divine` | `layout:match-lr` | `secrets/divine` snapshot → 占い結果（私人パネル） |
+| `cap:alive-action` | `layout:match-stage` | 対象 `select` + 夜提出 / 投票（提出の有効性は Rules + core が判定） |
 
 `deriveCapabilityRegions`（AND で評価）:
 
@@ -420,7 +457,7 @@ Copy 層と View が **誰に何を見せるか** の契約。正本は [`apps/w
 
 |  artifact | パス |
 |-----------|------|
-| 現行 UI 分岐 | [`apps/web/src/App.tsx`](../apps/web/src/App.tsx)（`!joinedRoomId`, `room?.status`） |
+| 現行 UI 分岐 | [`apps/web/src/App.tsx`](../apps/web/src/App.tsx) + [`deriveLayoutZones`](../apps/web/src/presentation/deriveLayoutZones.ts) |
 | ドメイン型 | [`packages/core/src/types.ts`](../packages/core/src/types.ts) `GameState` |
 | フェーズ進行 | [`packages/core/src/game/advance.ts`](../packages/core/src/game/advance.ts) |
 | ホスト transaction | [`apps/web/src/hostAdvanceTransaction.ts`](../apps/web/src/hostAdvanceTransaction.ts) |
