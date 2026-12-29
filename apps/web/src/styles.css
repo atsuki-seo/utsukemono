@@ -1,3 +1,35 @@
+@font-face {
+  font-family: 'PixelMplus10';
+  src: url('/fonts/pixelmplus/PixelMplus10-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PixelMplus10';
+  src: url('/fonts/pixelmplus/PixelMplus10-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PixelMplus12';
+  src: url('/fonts/pixelmplus/PixelMplus12-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'PixelMplus12';
+  src: url('/fonts/pixelmplus/PixelMplus12-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --bg: #0f1419;
   --surface: #1a2332;
@@ -13,10 +45,17 @@
   --radius-card: 12px;
   --radius-control: 8px;
   --space-card: 1rem 1.1rem;
-  --font-role-self: 1.2rem;
-  font-family: 'Zen Kaku Gothic New', system-ui, sans-serif;
+  --font-role-self: 0.8rem;
+  --font-ui: 'PixelMplus12', 'PixelMplus10', monospace;
+  --font-caption: 'PixelMplus10', 'PixelMplus12', monospace;
+  font-family: var(--font-ui);
   color: var(--text);
   background: var(--bg);
+}
+
+html {
+  /* PixelMplus12 の 2 倍描画でドットをはっきりさせる */
+  font-size: 24px;
 }
 
 * {
@@ -26,6 +65,10 @@
 body {
   margin: 0;
   min-height: 100dvh;
+  font-size: 0.667rem;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: unset;
+  text-rendering: geometricPrecision;
 }
 
 .app {
@@ -35,15 +78,16 @@ body {
 }
 
 .brand {
-  font-size: 1.75rem;
+  font-size: 1.167rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   margin: 0 0 0.25rem;
 }
 
 .tagline {
+  font-family: var(--font-caption);
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.833rem;
   margin-bottom: 1.5rem;
 }
 
@@ -57,7 +101,8 @@ body {
 
 label {
   display: block;
-  font-size: 0.85rem;
+  font-family: var(--font-caption);
+  font-size: 0.833rem;
   color: var(--muted);
   margin-bottom: 0.35rem;
 }
@@ -135,25 +180,28 @@ button:disabled {
 }
 
 .phase {
-  font-size: 1.1rem;
+  font-size: 0.733rem;
   font-weight: 700;
   color: var(--accent-soft);
 }
 
 .error {
+  font-family: var(--font-caption);
   color: var(--danger);
-  font-size: 0.9rem;
+  font-size: 0.833rem;
 }
 
 .warn {
+  font-family: var(--font-caption);
   color: var(--accent-soft);
-  font-size: 0.9rem;
+  font-size: 0.833rem;
   margin-bottom: 1rem;
 }
 
 .host-hint {
+  font-family: var(--font-caption);
   color: var(--accent-soft);
-  font-size: 0.9rem;
+  font-size: 0.833rem;
   margin-bottom: 1rem;
 }
 
@@ -172,5 +220,6 @@ button:disabled {
 .leave-room {
   flex-shrink: 0;
   padding: 0.45rem 0.75rem;
-  font-size: 0.85rem;
+  font-family: var(--font-caption);
+  font-size: 0.833rem;
 }
