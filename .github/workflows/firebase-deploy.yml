@@ -101,16 +101,18 @@ jobs:
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+      - uses: google-github-actions/setup-gcloud@v2
       - name: Firebase CLI
         run: npx firebase --version
       - name: Deploy targets
         env:
           DEPLOY_HOSTING: ${{ needs.changes.outputs.hosting }}
           DEPLOY_RULES: ${{ needs.changes.outputs.rules }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
         run: |
           only=()
           if [[ "$DEPLOY_HOSTING" == true ]]; then only+=("hosting"); fi
           if [[ "$DEPLOY_RULES" == true ]]; then only+=("firestore"); fi
           joined=$(IFS=,; echo "${only[*]}")
           echo "firebase deploy --only $joined"
-          npx firebase deploy --only "$joined" --non-interactive
+          npx firebase deploy --only "$joined" --project utsukemono-game --non-interactive
