@@ -1,3 +1,4 @@
+/** Player accent colors (CD path-filter oracle: touches apps/web). */
 export const PLAYER_COLOR_OPTIONS = [
   '#e85d4c',
   '#4cae8f',
