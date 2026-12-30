@@ -191,6 +191,7 @@ describe('deriveLayoutZones', () => {
     const lobbyZones = deriveLayoutZones(lobby, baseInput(), caps, 'pick');
     expect(lobbyZones['layout:lobby-aside']).toBe(true);
     expect(lobbyZones['layout:lobby-main']).toBe(true);
+    expect(lobbyZones['layout:lobby-rules']).toBe(true);
     expect(lobbyZones['layout:lobby-host-hint']).toBe(false);
 
     const match = deriveScreenId(
@@ -200,10 +201,18 @@ describe('deriveLayoutZones', () => {
     expect(matchZones['layout:match-ul']).toBe(true);
     expect(matchZones['layout:match-lr']).toBe(true);
     expect(matchZones['layout:match-ll']).toBe(false);
+
+    const day = deriveScreenId(
+      baseInput({ room: baseRoom({ status: 'playing', phase: 'day', day: 1 }) }),
+    );
+    const dayZones = deriveLayoutZones(day, baseInput(), caps, 'pick');
+    expect(dayZones['layout:match-ul']).toBe(true);
+    expect(dayZones['layout:match-lr']).toBe(false);
+    expect(dayZones['layout:match-stage']).toBe(true);
   });
 
   it('CAPABILITY_LAYOUT_SLOTS documents cap placement', () => {
-    expect(CAPABILITY_LAYOUT_SLOTS.host).toContain('layout:lobby-main');
+    expect(CAPABILITY_LAYOUT_SLOTS.host).toContain('layout:lobby-rules');
     expect(CAPABILITY_LAYOUT_SLOTS.host).toContain('layout:shell-header');
     expect(CAPABILITY_LAYOUT_SLOTS.roleDivine).toEqual(['layout:match-lr']);
   });

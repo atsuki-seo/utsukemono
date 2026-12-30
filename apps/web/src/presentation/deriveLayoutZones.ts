@@ -42,6 +42,7 @@ export function deriveLayoutZones(
       'layout:shell-header': true,
       'layout:lobby-aside': true,
       'layout:lobby-main': true,
+      'layout:lobby-rules': true,
       'layout:lobby-host-hint': false,
     };
   }
@@ -56,7 +57,7 @@ export function deriveLayoutZones(
       'layout:shell-header': true,
       'layout:match-ul': true,
       'layout:match-ll': false,
-      'layout:match-lr': true,
+      'layout:match-lr': projection.screen !== 'match/day',
       'layout:match-stage': true,
     };
   }
@@ -83,6 +84,7 @@ function emptyLayoutZones(): LayoutZones {
     'layout:in-room-guard': false,
     'layout:lobby-aside': false,
     'layout:lobby-main': false,
+    'layout:lobby-rules': false,
     'layout:lobby-host-hint': false,
     'layout:match-ul': false,
     'layout:match-ll': false,

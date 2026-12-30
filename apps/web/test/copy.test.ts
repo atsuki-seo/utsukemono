@@ -46,11 +46,17 @@ describe('deriveSurvivorSubmissionRows', () => {
     { id: 'c', displayName: 'C', color: '#222', isAlive: false },
   ];
 
-  it('shows 済/未 only for alive on night', () => {
-    const rows = deriveSurvivorSubmissionRows({ phase: 'night' }, players);
-    expect(rows).toHaveLength(2);
+  it('shows 済/未 for every player on night, including skip', () => {
+    const withSkip: PlayerRow[] = [
+      ...players,
+      { id: 'd', displayName: 'D', color: '#333', isAlive: true, nightAction: { skip: true } },
+    ];
+    const rows = deriveSurvivorSubmissionRows({ phase: 'night' }, withSkip);
+    expect(rows).toHaveLength(4);
     expect(rows.find((r) => r.playerId === 'a')?.statusLabel).toBe('済');
     expect(rows.find((r) => r.playerId === 'b')?.statusLabel).toBe('未');
+    expect(rows.find((r) => r.playerId === 'c')?.statusLabel).toBe('未');
+    expect(rows.find((r) => r.playerId === 'd')?.statusLabel).toBe('済');
     expect(rows.every((r) => !('targetId' in r))).toBe(true);
   });
 

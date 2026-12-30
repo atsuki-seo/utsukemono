@@ -93,25 +93,73 @@ body {
 
 .lobby-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 1rem;
   align-items: stretch;
 }
 
-.card.layout-lobby-aside {
+.card.layout-lobby-aside,
+.card.layout-lobby-main,
+.card.layout-lobby-rules {
   display: flex;
   flex-direction: column;
   margin-bottom: 0;
 }
 
-.layout-lobby-main {
-  display: flex;
-  flex-direction: column;
+.lobby-role-total {
+  margin: 0.35rem 0 0.75rem;
+  color: var(--muted);
 }
 
-.layout-lobby-main > .card:last-child {
-  flex: 1 1 auto;
+.lobby-role-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.lobby-role-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
+.lobby-role-head strong {
+  min-width: 0;
+}
+
+.number-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+.number-stepper-btn {
+  width: 2.2rem;
+  min-width: 2.2rem;
   margin-bottom: 0;
+  padding: 0.35rem 0;
+}
+
+.number-stepper-value {
+  min-width: 2.4rem;
+  text-align: center;
+  font-weight: 700;
+}
+
+.lobby-role-head .number-stepper {
+  margin-left: auto;
+}
+
+.layout-lobby-rules .phase + .lobby-duration-grid,
+.layout-lobby-rules .phase + select {
+  margin-top: 0.35rem;
+}
+
+.layout-lobby-rules select {
+  margin-bottom: 1rem;
 }
 
 .lobby-layout .layout-full {
@@ -189,14 +237,50 @@ body {
 }
 
 .lobby-duration-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
 }
 
-.lobby-duration-grid input {
+.lobby-duration-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.lobby-duration-item .number-stepper {
+  margin-left: auto;
+}
+
+.player-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.player-pick-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   width: 100%;
-  margin-top: 0.25rem;
+  margin-bottom: 0;
+  background: var(--surface-deep);
+  border: 1px solid var(--border-control);
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+
+.player-pick-option.is-selected {
+  border-color: var(--accent-soft);
+  background: #243044;
+}
+
+.cap-region-alive-action .secondary {
+  margin-top: 0.15rem;
 }
 
 .match-role-deck-title {
@@ -235,7 +319,8 @@ body {
   }
 
   .layout-lobby-aside,
-  .layout-lobby-main > .card:last-child,
+  .layout-lobby-main,
+  .layout-lobby-rules,
   .match-dashboard .layout-match-ul > .card:last-child,
   .match-dashboard .layout-match-lr > .card:last-child,
   .match-dashboard .layout-match-stage > .card:last-child {

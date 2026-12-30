@@ -13,6 +13,13 @@ import {
 import { db, ensureAuth } from './firebase.js';
 import { defaultRulePack, getRulePack } from './rulePack.js';
 import {
+  canStartWithRoleCounts,
+  defaultRoleCounts,
+  nextLobbyRoleCounts,
+  roleIdsFromCounts,
+  type RoleCounts,
+} from '@utsukemono/core';
+import {
   buildStartPayload,
   shuffleAssignments,
 } from './gameHost.js';
@@ -238,7 +245,10 @@ export function App() {
         status: 'waiting',
         phase: null,
         day: 0,
-        settings: defaultRulePack.defaultSettings,
+        settings: {
+          ...defaultRulePack.defaultSettings,
+          roleCounts: defaultRoleCounts(1),
+        },
         publicState: {},
         meta: {
           rulePackId: defaultRulePack.id,
@@ -316,14 +326,16 @@ export function App() {
     setBusy(true);
     setError(null);
     try {
-      const roleIds = ['villager', 'werewolf', 'seer', 'bodyguard'].slice(
-        0,
-        record.players.length,
-      );
-      while (roleIds.length < record.players.length) roleIds.push('villager');
+      const roleCounts =
+        record.room?.settings.roleCounts ?? defaultRoleCounts(record.players.length);
+      if (!canStartWithRoleCounts(roleCounts, record.players.length)) {
+        setError('役職の人数を参加者数に合わせてください');
+        setBusy(false);
+        return;
+      }
       const assignments = shuffleAssignments(
         record.players.map((p) => p.id),
-        roleIds,
+        roleIdsFromCounts(roleCounts),
       );
       const { secrets } = await buildStartPayload(assignments);
       sessionStorage.setItem(
@@ -360,6 +372,14 @@ export function App() {
     });
   }, [joinedRoomId, targetId, uid]);
 
+  const skipNight = useCallback(async () => {
+    if (!joinedRoomId || !uid) return;
+    await updateDoc(doc(db, 'rooms', joinedRoomId, 'players', uid), {
+      nightAction: { skip: true },
+      updatedAt: serverTimestamp(),
+    });
+  }, [joinedRoomId, uid]);
+
   const submitVote = useCallback(async () => {
     if (!joinedRoomId || !uid || !targetId) return;
     await updateDoc(doc(db, 'rooms', joinedRoomId, 'players', uid), {
@@ -371,10 +391,35 @@ export function App() {
   const updateLobbySettings = useCallback(
     async (settings: typeof defaultRulePack.defaultSettings) => {
       if (!joinedRoomId || !uid || record.room?.status !== 'waiting') return;
-      await updateDoc(doc(db, 'rooms', joinedRoomId), { settings });
+      await updateDoc(doc(db, 'rooms', joinedRoomId), {
+        settings: {
+          ...defaultRulePack.defaultSettings,
+          ...settings,
+          roleCounts: settings.roleCounts ?? defaultRulePack.defaultSettings.roleCounts,
+        },
+      });
     },
     [joinedRoomId, record.room, uid],
   );
+
+  const lastLobbyPlayerCount = useRef<number | null>(null);
+  useEffect(() => {
+    if (!joinedRoomId || record.room?.status !== 'waiting') {
+      lastLobbyPlayerCount.current = null;
+      return;
+    }
+    if (uid !== record.room.meta.hostPlayerId) return;
+    const playerCount = record.players.length;
+    const previousCount = lastLobbyPlayerCount.current;
+    lastLobbyPlayerCount.current = playerCount;
+    const next = nextLobbyRoleCounts({
+      current: record.room.settings.roleCounts,
+      playerCount,
+      previousPlayerCount: previousCount,
+    });
+    if (!next) return;
+    void updateLobbySettings({ ...record.room.settings, roleCounts: next });
+  }, [joinedRoomId, record.players.length, record.room, uid, updateLobbySettings]);
 
   const displayedError = error ?? driverError;
 
@@ -427,7 +472,12 @@ export function App() {
       startGame={
         screenProjection.screen === 'lobby'
           ? {
-              disabled: busy || record.players.length < 2,
+              disabled:
+                busy ||
+                !canStartWithRoleCounts(
+                  record.room?.settings.roleCounts ?? defaultRoleCounts(record.players.length),
+                  record.players.length,
+                ),
               onStartGame: () => void startGame(),
             }
           : null
@@ -450,6 +500,9 @@ export function App() {
           onUpdateSeerFirstNight={(seerActsOnFirstNight) =>
             void updateLobbySettings({ ...lobbyRoom.settings, seerActsOnFirstNight })
           }
+          onUpdateRoleCounts={(roleCounts) =>
+            void updateLobbySettings({ ...lobbyRoom.settings, roleCounts })
+          }
         />
         );
       })()}
@@ -471,6 +524,7 @@ export function App() {
           busy={busy}
           onTargetIdChange={setTargetId}
           onSubmitNight={() => void submitNight()}
+          onSkipNight={() => void skipNight()}
           onSubmitVote={() => void submitVote()}
         />
       )}

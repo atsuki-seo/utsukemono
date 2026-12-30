@@ -5,15 +5,20 @@ import {
   type GameState,
   type RulePack,
   setNightAction,
+  setNightSkip,
   setVote,
 } from '@utsukemono/core';
+
+export type NightActionSubmission =
+  | { targetId: string; skip?: false }
+  | { skip: true; targetId?: never };
 
 export type PlayerRow = {
   id: string;
   displayName: string;
   color: string;
   isAlive: boolean;
-  nightAction?: { targetId: string };
+  nightAction?: NightActionSubmission;
   voteTarget?: string;
 };
 
@@ -71,7 +76,11 @@ export function stateFromRoom(
       const row = rows.find((r) => r.id === n.playerId);
       return {
         ...n,
-        targetId: row?.nightAction?.targetId ?? null,
+        targetId:
+          row?.nightAction && 'targetId' in row.nightAction
+            ? (row.nightAction.targetId ?? null)
+            : null,
+        skip: Boolean(row?.nightAction && 'skip' in row.nightAction && row.nightAction.skip),
         locked: false,
       };
     }),
@@ -95,7 +104,15 @@ export function applyNightVotes(
 ): GameState {
   let s = stateFromRoom(rulePack, { status: 'playing', phase: 'night', day: state.day, settings: state.settings }, rows, assignments);
   for (const row of rows) {
-    if (row.nightAction?.targetId) {
+    if (row.nightAction && 'skip' in row.nightAction && row.nightAction.skip) {
+      try {
+        s = setNightSkip(s, row.id);
+      } catch {
+        /* 無効行動はホストが無視 */
+      }
+      continue;
+    }
+    if (row.nightAction && 'targetId' in row.nightAction && row.nightAction.targetId) {
       try {
         s = setNightAction(s, row.id, row.nightAction.targetId, rulePack);
       } catch {

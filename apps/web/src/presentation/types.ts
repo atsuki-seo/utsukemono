@@ -72,6 +72,7 @@ export type LayoutZoneId =
   | 'layout:in-room-guard'
   | 'layout:lobby-aside'
   | 'layout:lobby-main'
+  | 'layout:lobby-rules'
   | 'layout:lobby-host-hint'
   | 'layout:match-ul'
   | 'layout:match-ll'
@@ -86,7 +87,7 @@ export const CAPABILITY_LAYOUT_SLOTS: Record<
   keyof CapabilityRegions,
   readonly LayoutZoneId[]
 > = {
-  host: ['layout:shell-header', 'layout:lobby-main'],
+  host: ['layout:shell-header', 'layout:lobby-rules'],
   roleDivine: ['layout:match-lr'],
   aliveAction: ['layout:match-stage'],
 };

@@ -1,5 +1,5 @@
 import type { GameEvent } from '@utsukemono/core';
-import type { RulePack } from '@utsukemono/core';
+import { getRoleById, type RulePack } from '@utsukemono/core';
 import {
   deriveSurvivorSubmissionRows,
   formatDivineReveal,
@@ -16,6 +16,7 @@ import type {
   RoomSnapshot,
   ScreenId,
 } from '../presentation/types.js';
+import { PlayerPickList } from './PlayerPickList.js';
 import { PlayerRoster } from './PlayerRoster.js';
 import { PhaseClock } from './PhaseClock.js';
 
@@ -37,8 +38,17 @@ type Props = {
   busy: boolean;
   onTargetIdChange: (value: string) => void;
   onSubmitNight: () => void;
+  onSkipNight: () => void;
   onSubmitVote: () => void;
 };
+
+function nightActionVerb(rulePack: RulePack, roleId: string | null): string {
+  const kind = roleId ? getRoleById(rulePack, roleId)?.nightActionKind : undefined;
+  if (kind === 'kill') return '襲撃する';
+  if (kind === 'divine') return '占う';
+  if (kind === 'protect') return '護衛する';
+  return '夜の行動を提出';
+}
 
 export function MatchView(props: Props) {
   const {
@@ -64,6 +74,9 @@ export function MatchView(props: Props) {
   const showPrivatePanel =
     Boolean(layoutZones['layout:match-lr']) &&
     ((capabilityRegions.roleDivine && Boolean(divineLatest)) || resolutionLines.length > 0);
+  const showNightPanel = room.phase === 'night';
+  const canNightAct = showNightPanel && capabilityRegions.aliveAction;
+  const showVotePanel = room.phase === 'vote' && capabilityRegions.aliveAction;
 
   return (
     <div
@@ -112,7 +125,7 @@ export function MatchView(props: Props) {
 
           {submissionRows.length > 0 && (
             <div className="card">
-              <strong>提出状況（生存者）</strong>
+              <strong>{room.phase === 'night' ? '提出状況' : '提出状況（生存者）'}</strong>
               <ul className="players">
                 {submissionRows.map((row) => (
                   <li key={row.playerId}>
@@ -126,41 +139,56 @@ export function MatchView(props: Props) {
 
           {resolutionLines.length > 0 && (
             <div className="card">
-              <strong>直近の結果</strong>
+              <p className="phase">この夜のできごと</p>
               {resolutionLines.map((line) => (
                 <p key={line.key}>{line.text}</p>
               ))}
             </div>
           )}
 
-          {capabilityRegions.aliveAction && (
+          {showNightPanel && (
             <div className="card cap-region-alive-action">
-              <label htmlFor="target">対象プレイヤー</label>
-              <select
-                id="target"
-                value={targetId}
-                onChange={(e) => props.onTargetIdChange(e.target.value)}
+              {canNightAct && (
+                <>
+                  <p className="phase">対象プレイヤー</p>
+                  <PlayerPickList
+                    players={aliveTargets}
+                    value={targetId}
+                    onChange={props.onTargetIdChange}
+                  />
+                  <button
+                    type="button"
+                    disabled={!targetId || busy}
+                    onClick={props.onSubmitNight}
+                  >
+                    {nightActionVerb(rulePack, myRoleId)}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={props.onSkipNight}
               >
-                <option value="">選択...</option>
-                {aliveTargets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.displayName}
-                  </option>
-                ))}
-              </select>
-              {room.phase === 'night' && (
-                <button type="button" disabled={!targetId} onClick={props.onSubmitNight}>
-                  夜の行動を提出
-                </button>
-              )}
-              {room.phase === 'vote' && (
-                <button type="button" disabled={!targetId} onClick={props.onSubmitVote}>
-                  投票する
-                </button>
-              )}
+                夜に行動しない
+              </button>
             </div>
           )}
 
+          {showVotePanel && (
+            <div className="card cap-region-alive-action">
+              <p className="phase">対象プレイヤー</p>
+              <PlayerPickList
+                players={aliveTargets}
+                value={targetId}
+                onChange={props.onTargetIdChange}
+              />
+              <button type="button" disabled={!targetId || busy} onClick={props.onSubmitVote}>
+                投票する
+              </button>
+            </div>
+          )}
         </section>
       )}
 
