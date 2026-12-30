@@ -55,8 +55,8 @@ Session の `entryPath: 'pick' | 'host' | 'join'` は ScreenId ではない（Fe
 |----------|----------------------------|-------------------------------------|-----------|
 | `entry` | `layout:entry-brand`；`layout:entry-path`（`entryPath=pick`）／`layout:entry-profile` + `layout:entry-host` or `layout:entry-join` | — | [`EntryView`](../apps/web/src/views/EntryView.tsx) |
 | `in_room` | `layout:shell-header`；`layout:in-room-guard` | — | [`InRoomView`](../apps/web/src/views/InRoomView.tsx) + [`RoomShell`](../apps/web/src/views/RoomShell.tsx) |
-| `lobby` | `layout:shell-header`（退室と同じ行に開始）；`layout:lobby-aside`（左＝参加者）；`layout:lobby-main`（右＝設定・役職一覧） | `cap:host` → 同票設定（`layout:lobby-main`）と開始（`layout:shell-header`）。部屋にいる署名済み参加者は全員 on | [`LobbyView`](../apps/web/src/views/LobbyView.tsx) + [`RoomShell`](../apps/web/src/views/RoomShell.tsx) |
-| `match/night` `match/day` `match/vote` | `layout:shell-header`；`layout:match-ul`（左：自分の役職、プレイヤーと役職デックを同一セクション）；`layout:match-stage`（中央：PhaseClock・提出状況・夜/投票 UI）；`layout:match-lr`（私人メモ、内容があるとき）；`layout:match-ll` は **常に off**（チャットは [scope](scope.md) 外） | `cap:alive-action` → `layout:match-stage`；`cap:role-divine` → `layout:match-lr`。手動送りなし。timeout / early completion は開始端末の `PHASE_AUTO_ADVANCE` のみ | [`MatchView`](../apps/web/src/views/MatchView.tsx) |
+| `lobby` | `layout:shell-header`（退室と同じ行に開始）；`layout:lobby-aside`（左＝参加者）；`layout:lobby-main`（中＝役職一覧と人数）；`layout:lobby-rules`（右＝ルール） | `cap:host` → ルール設定（`layout:lobby-rules`）と開始（`layout:shell-header`）。部屋にいる署名済み参加者は全員 on | [`LobbyView`](../apps/web/src/views/LobbyView.tsx) + [`RoomShell`](../apps/web/src/views/RoomShell.tsx) |
+| `match/night` `match/day` `match/vote` | `layout:shell-header`；`layout:match-ul`（左：自分の役職、プレイヤーと役職デックを同一セクション）；`layout:match-stage`（中央：PhaseClock・提出状況・夜/投票 UI）；`layout:match-lr`（夜の私人メモ、内容があるとき。昼は off）；`layout:match-ll` は **常に off**（チャットは [scope](scope.md) 外） | `cap:alive-action` → `layout:match-stage`；`cap:role-divine` → `layout:match-lr`。夜は全員に「夜に行動しない」。手動送りなし。timeout / early completion は開始端末の `PHASE_AUTO_ADVANCE` のみ | [`MatchView`](../apps/web/src/views/MatchView.tsx) |
 | `results` | `layout:shell-header`；`layout:results-main` | — | [`ResultsView`](../apps/web/src/views/ResultsView.tsx) |
 
 cap:* の配置スロット正本: [`CAPABILITY_LAYOUT_SLOTS`](../apps/web/src/presentation/types.ts)。
@@ -67,11 +67,12 @@ cap:* の配置スロット正本: [`CAPABILITY_LAYOUT_SLOTS`](../apps/web/src/p
 |----------------------------------------------------------------------------------------|------------|------|
 | 起動時 **Host** / **Join** の二択 | `entry` + `entryPath` + `layout:entry-path` / `layout:entry-host` / `layout:entry-join` | 表示名・色は Host/Join 共通（`layout:entry-profile`） |
 | ロビー **左**：参加者リスト | `layout:lobby-aside` + [`PlayerRoster`](../apps/web/src/views/PlayerRoster.tsx) | |
-| ロビー **右**：設定・役職 | `layout:lobby-main`（フェーズ秒数・初夜占い・同票設定・役職グリッド）。開始はヘッダの退室と同じ行 | `settings.phaseDurationsSeconds` をロビーのみ編集。`playing` 中は変更不可 |
+| ロビー **中**：役職一覧 | `layout:lobby-main`（縦並びの役職と `settings.roleCounts` の ± ステッパー）。開始はヘッダの退室と同じ行 | 人数合計が参加者数と一致し、人狼が 1 以上のとき開始できる |
+| ロビー **右**：ルール | `layout:lobby-rules`（フェーズ秒数の ± ステッパー・初夜占い・同票設定） | `settings.phaseDurationsSeconds` をロビーのみ、15 秒刻みで編集。`playing` 中は変更不可 |
 | 対局 **左**：自分の役職、プレイヤーと役職デック | `layout:match-ul`。自分の役職は最上段。プレイヤー名簿と `role-deck`（`faction-village` / `faction-werewolf` 枠）は同じセクション | ランダム役は未実装（RulePack 固定一覧） |
 | 対局 **左下**：チャット | `layout:match-ll` **常に false** | [scope](scope.md)：チャット・通話は実装しない |
-| 対局 **右下**：私人メモ | `layout:match-lr`（占い・公開イベントの記録）。内容が無いときは出さない | 死者役職の自動メモは results/イベント redaction に委ねる |
-| 対局 **中央**：進行・操作 | `layout:match-stage`（フェーズ見出し、残り時間バー、提出状況、夜/投票 UI） | 手動送りボタンなし。timeout / early completion は開始端末が `commitHostAdvance` |
+| 対局 **右下**：私人メモ | `layout:match-lr`（夜の占い結果）。昼は出さない。内容が無いときは出さない | 死者役職の自動メモは results/イベント redaction に委ねる |
+| 対局 **中央**：進行・操作 | `layout:match-stage`（フェーズ見出し、残り時間バー、提出状況、夜/投票 UI。対象は色＋名前。夜の行動ボタンは役職の動詞。全員に「夜に行動しない」） | 手動送りボタンなし。timeout / early completion は開始端末が `commitHostAdvance` |
 
 ```mermaid
 flowchart TB
@@ -157,7 +158,7 @@ Region と layout zone / View の対応:
 
 | Region | layout zone | UI ブロック |
 |--------|-------------|-------------|
-| `cap:host` | `layout:shell-header`, `layout:lobby-main` | ロビー: フェーズ秒数・同票設定・開始（`layout:lobby-main` とヘッダの開始）。マッチでは進行 UI を出さない |
+| `cap:host` | `layout:shell-header`, `layout:lobby-rules` | ロビー: ルール設定・役職人数・開始（`layout:lobby-rules` / `layout:lobby-main` とヘッダの開始）。マッチでは進行 UI を出さない |
 | `cap:role-divine` | `layout:match-lr` | `secrets/divine` snapshot → 占い結果（私人パネル） |
 | `cap:alive-action` | `layout:match-stage` | 対象 `select` + 夜提出 / 投票（提出の有効性は Rules + core が判定） |
 
@@ -229,7 +230,7 @@ flowchart LR
 | `DIVINE_UPDATED` | Firestore | `divineLatest` | `secrets/divine` | `cap:role-divine` |
 | `HOST_SET_TIE_POLICY` | 参加者 | — | `settings.tieVotePolicy` | `lobby` 内 |
 | `HOST_START_GAME` | 参加者 | `busy`, `myRoleId`? | 配役 secrets 書込, `sessionStorage` 配役, `status`→`playing`, `phase`→`night` | `lobby`→`match/night` |
-| `PLAYER_SUBMIT_NIGHT` | 生存者 | — | `players/{uid}.nightAction` | 同一 `match/night` |
+| `PLAYER_SUBMIT_NIGHT` | 夜の参加者（生存者の対象提出、または全員の skip） | — | `players/{uid}.nightAction` | 同一 `match/night` |
 | `PLAYER_SUBMIT_VOTE` | 生存者 | — | `players/{uid}.voteTarget` | 同一 `match/vote` |
 | `PHASE_AUTO_ADVANCE` | 開始端末（`sessionStorage` 配役） | `driverError` | timeout または early completion で `commitHostAdvance` | §1 TLA 表どおり（離散遷移は同じ） |
 | `OP_FAIL` | 各操作 | `error`, `busy` false | — | 画面 ID 不変 |
@@ -261,7 +262,7 @@ flowchart LR
 
 | イベント | 発火者 | Record 変化（要約） |
 |----------|--------|---------------------|
-| `PLAYER_SUBMIT_NIGHT` | 生存者（`cap:alive-action`） | `players/{uid}.nightAction` |
+| `PLAYER_SUBMIT_NIGHT` | 夜の参加者（対象は `cap:alive-action`、skip は全員） | `players/{uid}.nightAction` |
 | `PLAYER_SUBMIT_VOTE` | 生存者（`cap:alive-action`） | `players/{uid}.voteTarget` |
 | `SNAPSHOT_ROOM` | Firestore listener | `room` ドキュメント全体（`status` / `phase` / `progress` 含む） |
 | `SNAPSHOT_PLAYERS` | Firestore listener | `players` コレクション |
@@ -372,7 +373,7 @@ core [`invariants.ts`](../packages/core/src/invariants.ts) / TLA `TypeInvariant`
 | `Inv_WinnerImpliesFinished` | `winner` あり ⇒ `status === finished` | `winner` 設定済み ∧ `playing` | 通常到達しない；`G:playing_null_phase` 系と同様にエラー |
 | `Inv_WinPendingWhilePlaying` | playing 中に勝敗確定カウント | 人数と `status`/`winner` の不整合 | ホスト進行・Rules 側；UI は snapshot 異常として扱う |
 | `Inv_PlayingWinDetection` | playing 中 `wolves=0` やパリティ | 同上 | 同上 |
-| （TLA に無い） | 死者の `vote`/`nightAction` | `players` 行 | Rules 拒否；`cap:alive-action` off |
+| （TLA に無い） | 死者の `vote` と対象付き `nightAction` | `players` 行 | Rules 拒否；死者の夜 skip は許可；`cap:alive-action` off |
 | （TLA に無い） | vote 以外で `locked` 投票 | `players` 行 | core が進行時にリセット；UI は phase で region 制御 |
 
 Session-only（Record invariant の外）:
@@ -417,9 +418,9 @@ if (joinedRoomId && room === null) {
 
 ### 4.2 `cap:alive-action` と core 境界
 
-- **夜**: `setNightAction` は `phase === 'night'`、生存、`nightActionKind` あり、初夜占い設定を満たす場合のみ（[`night.ts`](../packages/core/src/game/night.ts) `canActAtNight`）。
+- **夜**: `setNightAction` は `phase === 'night'`、生存、`nightActionKind` あり、初夜占い設定を満たす場合のみ（[`night.ts`](../packages/core/src/game/night.ts) `canActAtNight`）。`setNightSkip` は夜なら死者・無能力役も含めて提出できる。早期完了は全員の skip または有効な対象提出を待つ。
 - **投票**: `setVote` は `phase === 'vote'` かつ生存者のみ。
-- 死者・無能力役の UI は region `off`。現行実装は guard を UI 側で厳密にしていないため、statechart 実装時は **region guard を正本** にする。
+- 対象提出 UI は `cap:alive-action`。夜の「夜に行動しない」は死者・無能力役にも出す。
 
 ## 5. Information disclosure（UI が見せるもの）
 
@@ -428,7 +429,7 @@ Copy 層と View が **誰に何を見せるか** の契約。正本は [`apps/w
 | 情報 | Record / 入力 | 閲覧者 | 表示経路 |
 |------|----------------|--------|----------|
 | 表示名・色・生存 | `players` 公開行 | 部屋参加者 | [`PlayerRoster`](../apps/web/src/views/PlayerRoster.tsx) |
-| 夜／投票の提出 **済/未**（生存者のみ） | `players` の `nightAction` / `voteTarget` の有無 | 部屋参加者 | [`deriveSurvivorSubmissionRows`](../apps/web/src/copy/formatSubmissionStatus.ts) — **対象プレイヤー ID は出さない**（`night` / `vote` のみ；`day` は空） |
+| 夜の提出 **済/未**（全員）／投票の提出 **済/未**（生存者のみ） | `players` の `nightAction`（対象または skip） / `voteTarget` の有無 | 部屋参加者 | [`deriveSurvivorSubmissionRows`](../apps/web/src/copy/formatSubmissionStatus.ts) — **対象プレイヤー ID は出さない**（`night` / `vote` のみ；`day` は空） |
 | 夜／投票の **対象 ID** | 同上の target フィールド | 本人のみ（提出 UI） | Rules + 生存者 UI；他人の行は集計に使わない |
 | 自分の役職 | `secrets/role` → Session `myRoleId` | 本人 | [`formatMyRoleCard`](../apps/web/src/copy/formatRoleCopy.ts)（マッチ中カード） |
 | 占い結果 | `secrets/divine` → Session `divineLatest` | 占い師本人 | [`formatDivineReveal`](../apps/web/src/copy/formatDivineReveal.ts)（`cap:role-divine`） |

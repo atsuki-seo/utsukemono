@@ -45,9 +45,9 @@ Top-level Penpot frames on `screen/*` pages are named **`matrixId`**. Caps use `
 | `M-in_room-G-waiting_has_phase` | `in_room` | — | — | — | — | — | `G:waiting_has_phase` |
 | `M-in_room-G-finished_has_phase` | `in_room` | — | — | — | — | — | `G:finished_has_phase` |
 
-Frame widths: **entry** 420px, **results** / **in_room** 520px, **lobby** / **match/** 960px. Match mock frames are 1280px tall so `layout:match-stage` stays inside the artboard. `layout:match-ll` stays product-off (no chat column on match mocks). Match left column places the viewer's role section at the top, then one section that holds both the player roster and the role deck. Multi-column screens stretch the outermost section in each column to the same height, except a bottom section that is only controls and the phase heading when the viewer cannot act. Entry host/join use browser history for back; mocks omit in-app Back and トップへ戻る.
+Frame widths: **entry** 420px, **results** / **in_room** 520px, **lobby** / **match/** 960px. Match mock frames are 1280px tall so `layout:match-stage` stays inside the artboard. `layout:match-ll` stays product-off (no chat column on match mocks). Match left column places the viewer's role section at the top, then one section that holds both the player roster and the role deck. Lobby uses three columns: `layout:lobby-aside` (participants), `layout:lobby-main` (vertical role list with per-role `−` / value / `＋` steppers), `layout:lobby-rules` (phase durations in 15-second steps with the same steppers, first-night seer, tie policy). Multi-column screens stretch the outermost section in each column to the same height, except a bottom section that is only controls and the phase heading when the viewer cannot act. Entry host/join use browser history for back; mocks omit in-app Back and トップへ戻る.
 
-**Deadline UI (2025-12):** Lobby `layout:lobby-main` includes numeric inputs for `phaseDurationsSeconds` (night/day/vote). Match `layout:match-stage` includes `PhaseClock` (remaining seconds + depleting bar under the phase heading). No manual phase-advance button on match mocks.
+**Deadline UI (2025-12):** Lobby `layout:lobby-rules` edits `phaseDurationsSeconds` (night/day/vote) with `−` / `＋` steppers in 15-second steps from 15 to 600. Match `layout:match-stage` includes `PhaseClock` (remaining seconds + depleting bar under the phase heading). Night action uses a color-and-name player list, a role verb (`襲撃する` / `占う` / `護衛する`), and `夜に行動しない` for every viewer including the dead and roles with no night job. Vote uses the same color-and-name list. Day titles the public night result `この夜のできごと` and omits `layout:match-lr`. No manual phase-advance button on match mocks.
 
 **Shipping visual bar:** token, layout, copy, control structure, and PixelMplus fonts follow [`styles.css`](../apps/web/src/styles.css) / views.
 
@@ -79,13 +79,13 @@ Frame widths: **entry** 420px, **results** / **in_room** 520px, **lobby** / **ma
 
 | Key | `CAPABILITY_LAYOUT_SLOTS` |
 |-----|---------------------------|
-| `host` | `layout:shell-header`, `layout:lobby-main` |
+| `host` | `layout:shell-header`, `layout:lobby-rules` |
 | `roleDivine` | `layout:match-lr` |
 | `aliveAction` | `layout:match-stage` |
 
 ### `LayoutZoneId`
 
-`layout:shell-header`, `layout:entry-brand`, `layout:entry-path`, `layout:entry-profile`, `layout:entry-host`, `layout:entry-join`, `layout:in-room-guard`, `layout:lobby-aside`, `layout:lobby-main`, `layout:lobby-host-hint`, `layout:match-ul`, `layout:match-ll` (product off), `layout:match-lr`, `layout:match-stage`, `layout:results-main`
+`layout:shell-header`, `layout:entry-brand`, `layout:entry-path`, `layout:entry-profile`, `layout:entry-host`, `layout:entry-join`, `layout:in-room-guard`, `layout:lobby-aside`, `layout:lobby-main`, `layout:lobby-rules`, `layout:lobby-host-hint`, `layout:match-ul`, `layout:match-ll` (product off), `layout:match-lr`, `layout:match-stage`, `layout:results-main`
 
 ## Component slash convention (Penpot library)
 

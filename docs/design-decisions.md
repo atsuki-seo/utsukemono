@@ -48,9 +48,9 @@
 
 **Why:** Face-to-face play needs predictable phase length without a host tapping “next phase” every turn.
 
-**Adopted:** `settings.phaseDurationsSeconds` (defaults night 30 / day 60 / vote 30), editable in lobby only. On each host progress write, `progress.phaseStartedAt` is set to server time (`serverTimestamp()`). Clients render remaining time from `phaseStartedAt + duration`. Rules compare `request.time` to that window for `nightAction` / `voteTarget` writes and reject backdated `phaseStartedAt` on room updates (must be within ~5s of `request.time`).
+**Adopted:** `settings.phaseDurationsSeconds` (defaults night 30 / day 60 / vote 30), editable in lobby only, in 15-second steps from 15 to 600. On each host progress write, `progress.phaseStartedAt` is set to server time (`serverTimestamp()`). Clients render remaining time from `phaseStartedAt + duration`. Rules compare `request.time` to that window for `nightAction` / `voteTarget` writes and reject backdated `phaseStartedAt` on room updates (must be within ~5s of `request.time`).
 
-**Advance triggers:** Only the start terminal (`sessionStorage` assignments) runs `commitHostAdvance` on **timeout** or **early completion** (night and vote: every living player who can act has submitted). Day has no submissions, so timeout only. Manual advance buttons are removed.
+**Advance triggers:** Only the start terminal (`sessionStorage` assignments) runs `commitHostAdvance` on **timeout** or **early completion** (night: every player has submitted a target or `{ skip: true }`; vote: every living player has voted). Day has no submissions, so timeout only. Manual advance buttons are removed.
 
 **Why not store an absolute `deadline` Timestamp from the client:** Forgable far-future deadlines. Server-anchored start + lobby durations lets Rules recompute the end consistently.
 
