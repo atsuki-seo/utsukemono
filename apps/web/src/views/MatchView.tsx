@@ -17,6 +17,7 @@ import type {
   ScreenId,
 } from '../presentation/types.js';
 import { PlayerRoster } from './PlayerRoster.js';
+import { PhaseClock } from './PhaseClock.js';
 
 type MatchScreen = Extract<ScreenId, 'match/night' | 'match/day' | 'match/vote'>;
 
@@ -34,18 +35,10 @@ type Props = {
   copyContext: CopyContext;
   targetId: string;
   busy: boolean;
-  hostAdvanceDisabled: boolean;
   onTargetIdChange: (value: string) => void;
   onSubmitNight: () => void;
   onSubmitVote: () => void;
-  onHostAdvance: () => void;
 };
-
-function hostAdvanceLabel(phase: RoomSnapshot['phase']): string {
-  if (phase === 'night') return '夜を明かす';
-  if (phase === 'day') return '投票へ';
-  return '投票を締める';
-}
 
 export function MatchView(props: Props) {
   const {
@@ -62,7 +55,6 @@ export function MatchView(props: Props) {
     uid,
     targetId,
     busy,
-    hostAdvanceDisabled,
   } = props;
 
   const submissionRows = deriveSurvivorSubmissionRows(room, players);
@@ -110,6 +102,12 @@ export function MatchView(props: Props) {
         <section className="layout-zone layout-match-stage" data-layout-zone="layout:match-stage">
           <div className="card match-phase-card">
             <p className="phase">{formatPhaseHeading(room)}</p>
+            <PhaseClock
+              status={room.status}
+              phase={room.phase as 'night' | 'day' | 'vote' | null}
+              settings={room.settings}
+              phaseStartedAt={room.progress?.phaseStartedAt}
+            />
           </div>
 
           {submissionRows.length > 0 && (
@@ -163,15 +161,6 @@ export function MatchView(props: Props) {
             </div>
           )}
 
-          <div className="card cap-region-host">
-            <button
-              type="button"
-              disabled={busy || hostAdvanceDisabled}
-              onClick={props.onHostAdvance}
-            >
-              {hostAdvanceLabel(room.phase)}
-            </button>
-          </div>
         </section>
       )}
 

@@ -52,6 +52,7 @@ export async function seedRoom(
       settings: {
         seerActsOnFirstNight: true,
         tieVotePolicy: 'noExecutionOnTie',
+        phaseDurationsSeconds: { night: 30, day: 60, vote: 30 },
       },
       publicState: {},
       meta: { rulePackId: 'RulePack-JP-Standard', hostPlayerId: hostId },

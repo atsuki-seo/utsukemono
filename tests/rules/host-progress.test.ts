@@ -1,4 +1,5 @@
 import { describe, it, beforeEach, afterAll } from 'vitest';
+import { Timestamp, serverTimestamp } from 'firebase/firestore';
 import {
   getEnv,
   resetEnv,
@@ -15,7 +16,15 @@ import {
 const defaultSettings = {
   seerActsOnFirstNight: true,
   tieVotePolicy: 'noExecutionOnTie',
+  phaseDurationsSeconds: { night: 30, day: 60, vote: 30 },
 };
+
+function playingProgress(version: number) {
+  return {
+    version,
+    phaseStartedAt: Timestamp.fromMillis(Date.now() - 5_000),
+  };
+}
 
 describe('部屋進行 CAS (progress.version)', () => {
   beforeEach(async () => {
@@ -34,13 +43,14 @@ describe('部屋進行 CAS (progress.version)', () => {
       phase: 'day',
       day: 1,
       settings: defaultSettings,
-      progress: { version: 1 },
+      progress: playingProgress(1),
     });
     const outsider = authedDb(e, 'guest1');
     await assertFails(
       updateDoc(doc(outsider, 'rooms/r1'), {
         phase: 'vote',
         'progress.version': 2,
+        'progress.phaseStartedAt': serverTimestamp(),
       }),
     );
     const host = authedDb(e, 'host1');
@@ -48,6 +58,7 @@ describe('部屋進行 CAS (progress.version)', () => {
       updateDoc(doc(host, 'rooms/r1'), {
         phase: 'vote',
         'progress.version': 2,
+        'progress.phaseStartedAt': serverTimestamp(),
       }),
     );
   });
@@ -59,7 +70,7 @@ describe('部屋進行 CAS (progress.version)', () => {
       phase: 'day',
       day: 1,
       settings: defaultSettings,
-      progress: { version: 1 },
+      progress: playingProgress(1),
     });
     await seedPlayer(e, 'r1', 'guest1');
     const guest = authedDb(e, 'guest1');
@@ -67,6 +78,7 @@ describe('部屋進行 CAS (progress.version)', () => {
       updateDoc(doc(guest, 'rooms/r1'), {
         phase: 'vote',
         'progress.version': 2,
+        'progress.phaseStartedAt': serverTimestamp(),
       }),
     );
   });
@@ -78,19 +90,21 @@ describe('部屋進行 CAS (progress.version)', () => {
       phase: 'day',
       day: 1,
       settings: defaultSettings,
-      progress: { version: 2 },
+      progress: playingProgress(2),
     });
     const host = authedDb(e, 'host1');
     await assertFails(
       updateDoc(doc(host, 'rooms/r1'), {
         phase: 'vote',
         'progress.version': 4,
+        'progress.phaseStartedAt': serverTimestamp(),
       }),
     );
     await assertFails(
       updateDoc(doc(host, 'rooms/r1'), {
         phase: 'vote',
         'progress.version': 2,
+        'progress.phaseStartedAt': serverTimestamp(),
       }),
     );
   });
@@ -102,13 +116,14 @@ describe('部屋進行 CAS (progress.version)', () => {
       phase: 'day',
       day: 1,
       settings: defaultSettings,
-      progress: { version: 1 },
+      progress: playingProgress(1),
     });
     const host = authedDb(e, 'host1');
     await assertFails(
       updateDoc(doc(host, 'rooms/r1'), {
         settings: { ...defaultSettings, tieVotePolicy: 'randomAmongTied' },
         'progress.version': 2,
+        'progress.phaseStartedAt': serverTimestamp(),
       }),
     );
   });
@@ -122,7 +137,7 @@ describe('部屋進行 CAS (progress.version)', () => {
         settings: { ...defaultSettings, tieVotePolicy: 'randomAmongTied' },
       }),
     );
-    await assertFails(
+    await assertSucceeds(
       updateDoc(doc(host, 'rooms/r1'), {
         settings: { ...defaultSettings, seerActsOnFirstNight: false },
       }),
@@ -152,6 +167,7 @@ describe('部屋進行 CAS (progress.version)', () => {
         phase: 'night',
         day: 1,
         'progress.version': 1,
+        'progress.phaseStartedAt': serverTimestamp(),
       }),
     );
   });
@@ -163,7 +179,7 @@ describe('部屋進行 CAS (progress.version)', () => {
       phase: 'day',
       day: 1,
       settings: defaultSettings,
-      progress: { version: 1 },
+      progress: playingProgress(1),
     });
     await seedPlayer(e, 'r1', 'guest1');
     const guest = authedDb(e, 'guest1');
@@ -182,7 +198,7 @@ describe('部屋進行 CAS (progress.version)', () => {
       phase: 'night',
       day: 1,
       settings: defaultSettings,
-      progress: { version: 1 },
+      progress: playingProgress(1),
     });
     const host = authedDb(e, 'host1');
     await assertFails(

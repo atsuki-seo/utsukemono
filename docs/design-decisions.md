@@ -41,3 +41,19 @@
 **採用:** `events/{eventId}` に `prevHash` と `hash = SHA-256(prevHash + canonical(payload))`。部屋の参加者のみ create、update/delete 不可。
 
 **Why not サーバー側検証か:** Cloud Functions を使わない拘束（[scope.md](scope.md)）のため、検証はクライアントのベストエフォートに留める。
+
+---
+
+## 5. Phase deadlines and automatic advance
+
+**Why:** Face-to-face play needs predictable phase length without a host tapping “next phase” every turn.
+
+**Adopted:** `settings.phaseDurationsSeconds` (defaults night 30 / day 60 / vote 30), editable in lobby only. On each host progress write, `progress.phaseStartedAt` is set to server time (`serverTimestamp()`). Clients render remaining time from `phaseStartedAt + duration`. Rules compare `request.time` to that window for `nightAction` / `voteTarget` writes and reject backdated `phaseStartedAt` on room updates (must be within ~5s of `request.time`).
+
+**Advance triggers:** Only the start terminal (`sessionStorage` assignments) runs `commitHostAdvance` on **timeout** or **early completion** (night and vote: every living player who can act has submitted). Day has no submissions, so timeout only. Manual advance buttons are removed.
+
+**Why not store an absolute `deadline` Timestamp from the client:** Forgable far-future deadlines. Server-anchored start + lobby durations lets Rules recompute the end consistently.
+
+**Why not TLA+ real time:** `advancePhase` transitions are unchanged; timeouts call the same host advance path. `GamePhase.tla` stays discrete; `npm run test:tlc` still passes.
+
+**Stall UX:** If the start terminal is offline past the deadline, all clients show a stall notice; progress does not move without that terminal.

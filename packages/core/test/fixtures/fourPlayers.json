@@ -8,6 +8,7 @@
   ],
   "settings": {
     "seerActsOnFirstNight": true,
-    "tieVotePolicy": "noExecutionOnTie"
+    "tieVotePolicy": "noExecutionOnTie",
+    "phaseDurationsSeconds": { "night": 30, "day": 60, "vote": 30 }
   }
 }

@@ -1,4 +1,5 @@
 import type { RulePack } from '@utsukemono/core';
+import type { Timestamp } from 'firebase/firestore';
 import type { PlayerRow } from '../gameHost.js';
 
 export type ScreenId =
@@ -24,7 +25,7 @@ export type RoomSnapshot = {
   settings: RulePack['defaultSettings'];
   publicState: Record<string, unknown>;
   meta: { rulePackId: string; hostPlayerId: string };
-  progress?: { version: number };
+  progress?: { version: number; phaseStartedAt?: Timestamp };
   winner?: { factionId: string; predicateId: string } | null;
 };
 
@@ -85,7 +86,7 @@ export const CAPABILITY_LAYOUT_SLOTS: Record<
   keyof CapabilityRegions,
   readonly LayoutZoneId[]
 > = {
-  host: ['layout:shell-header', 'layout:lobby-main', 'layout:match-stage'],
+  host: ['layout:shell-header', 'layout:lobby-main'],
   roleDivine: ['layout:match-lr'],
   aliveAction: ['layout:match-stage'],
 };

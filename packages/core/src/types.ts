@@ -13,9 +13,23 @@ export type TieVotePolicy =
   | 'randomAmongTied'
   | 'revoteThenRandom';
 
+/** Lobby-configurable phase lengths (seconds). */
+export type PhaseDurationsSeconds = {
+  night: number;
+  day: number;
+  vote: number;
+};
+
+export const DEFAULT_PHASE_DURATIONS_SECONDS: PhaseDurationsSeconds = {
+  night: 30,
+  day: 60,
+  vote: 30,
+};
+
 export type RulePackSettings = {
   seerActsOnFirstNight: boolean;
   tieVotePolicy: TieVotePolicy;
+  phaseDurationsSeconds: PhaseDurationsSeconds;
 };
 
 export type RoleDefinition = {

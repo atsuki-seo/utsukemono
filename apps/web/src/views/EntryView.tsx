@@ -24,7 +24,6 @@ export function EntryView(props: Props) {
       {props.layoutZones['layout:entry-brand'] && (
         <header className="layout-zone" data-layout-zone="layout:entry-brand">
           <h1 className="brand">Utsukemono</h1>
-          <p className="tagline">部屋制人狼 — 表示名と色だけで遊ぶ</p>
         </header>
       )}
       {props.error && <p className="error">{props.error}</p>}
@@ -42,13 +41,6 @@ export function EntryView(props: Props) {
 
       {props.layoutZones['layout:entry-profile'] && (
         <div className="card layout-zone" data-layout-zone="layout:entry-profile">
-          <button
-            type="button"
-            className="link-back secondary"
-            onClick={() => props.onEntryPathChange('pick')}
-          >
-            ← 戻る
-          </button>
           <label htmlFor="name">表示名</label>
           <input
             id="name"

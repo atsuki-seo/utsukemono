@@ -40,7 +40,11 @@ await setDoc(doc(host.db, 'rooms', roomId), {
   status: 'waiting',
   phase: null,
   day: 0,
-  settings: { seerActsOnFirstNight: true, tieVotePolicy: 'noExecutionOnTie' },
+  settings: {
+    seerActsOnFirstNight: true,
+    tieVotePolicy: 'noExecutionOnTie',
+    phaseDurationsSeconds: { night: 30, day: 60, vote: 30 },
+  },
   publicState: {},
   meta: { rulePackId: 'RulePack-JP-Standard', hostPlayerId: hostId },
   progress: { version: 0 },

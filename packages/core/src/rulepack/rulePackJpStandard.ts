@@ -1,4 +1,4 @@
-import type { RulePack } from '../types.js';
+import { DEFAULT_PHASE_DURATIONS_SECONDS, type RulePack } from '../types.js';
 
 export const RULE_PACK_JP_STANDARD_ID = 'RulePack-JP-Standard';
 
@@ -61,6 +61,7 @@ export const rulePackJpStandard: RulePack = {
   defaultSettings: {
     seerActsOnFirstNight: true,
     tieVotePolicy: 'noExecutionOnTie',
+    phaseDurationsSeconds: { ...DEFAULT_PHASE_DURATIONS_SECONDS },
   },
   playPhaseCycle: ['night', 'day', 'vote'],
   nightResolutionOrder: ['protect', 'kill', 'divine'],

@@ -30,6 +30,7 @@ describe('部屋作成', () => {
         settings: {
           seerActsOnFirstNight: true,
           tieVotePolicy: 'noExecutionOnTie',
+          phaseDurationsSeconds: { night: 30, day: 60, vote: 30 },
         },
         publicState: {},
         meta: { rulePackId: 'RulePack-JP-Standard', hostPlayerId: 'u1' },

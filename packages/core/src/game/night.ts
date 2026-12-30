@@ -9,7 +9,7 @@ export type NightResolution = {
   divineResults: { seerId: PlayerId; targetId: PlayerId; isWerewolf: boolean }[];
 };
 
-function canActAtNight(
+export function canActAtNight(
   state: GameState,
   playerId: PlayerId,
   rulePack: RulePack,

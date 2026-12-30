@@ -17,7 +17,11 @@ describe('tieVotePolicy: randomAmongTied', () => {
         { playerId: 'c', roleId: 'villager' },
         { playerId: 'd', roleId: 'werewolf' },
       ],
-      settings: { tieVotePolicy: 'randomAmongTied', seerActsOnFirstNight: true },
+      settings: {
+        tieVotePolicy: 'randomAmongTied',
+        seerActsOnFirstNight: true,
+        phaseDurationsSeconds: { night: 30, day: 60, vote: 30 },
+      },
       day: 1,
     });
     state = { ...state, phase: 'vote' };

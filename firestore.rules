@@ -40,31 +40,66 @@ service cloud.firestore {
       return ['noExecutionOnTie', 'randomAmongTied', 'revoteThenRandom'];
     }
 
+    function validPhaseDurations(d) {
+      return d.keys().hasAll(['night', 'day', 'vote'])
+        && d.night is int && d.night >= 10 && d.night <= 600
+        && d.day is int && d.day >= 10 && d.day <= 600
+        && d.vote is int && d.vote >= 10 && d.vote <= 600;
+    }
+
+    function validSettingsShape(s) {
+      return s.keys().hasAll(['seerActsOnFirstNight', 'tieVotePolicy', 'phaseDurationsSeconds'])
+        && s.seerActsOnFirstNight is bool
+        && s.tieVotePolicy in tieVotePolicyValues()
+        && validPhaseDurations(s.phaseDurationsSeconds);
+    }
+
     function settingsUnchanged() {
       return request.resource.data.settings == resource.data.settings;
     }
 
-    function validSettingsShape(s) {
-      return s.keys().hasAll(['seerActsOnFirstNight', 'tieVotePolicy'])
-        && s.seerActsOnFirstNight is bool
-        && s.tieVotePolicy in tieVotePolicyValues();
-    }
-
-    function waitingTiePolicyOnlyUpdate() {
+    function waitingLobbySettingsUpdate() {
       return resource.data.status == 'waiting'
         && validSettingsShape(resource.data.settings)
         && validSettingsShape(request.resource.data.settings)
-        && resource.data.settings.seerActsOnFirstNight
-            == request.resource.data.settings.seerActsOnFirstNight
         && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['settings']);
+    }
+
+    function validPhaseStartedAt(data) {
+      return data.status == 'playing' && data.phase != null
+        ? (
+          data.progress.keys().hasAll(['phaseStartedAt'])
+          && data.progress.phaseStartedAt is timestamp
+          && data.progress.phaseStartedAt <= request.time
+          && data.progress.phaseStartedAt
+              >= request.time - duration.value(5, 's')
+        )
+        : true;
+    }
+
+    function phaseDurationSeconds(phase, settings) {
+      return phase == 'night'
+        ? settings.phaseDurationsSeconds.night
+        : phase == 'day'
+          ? settings.phaseDurationsSeconds.day
+          : settings.phaseDurationsSeconds.vote;
+    }
+
+    function phaseStillOpen(roomId) {
+      let r = room(roomId);
+      let started = r.progress.phaseStartedAt;
+      let dur = phaseDurationSeconds(r.phase, r.settings);
+      return started is timestamp
+        && request.time < started + duration.value(dur, 's');
     }
 
     function hostProgressAdvance() {
       return progressVersion(request.resource.data)
           == progressVersion(resource.data) + 1
         && settingsUnchanged()
-        && validSettingsShape(request.resource.data.settings);
+        && validSettingsShape(request.resource.data.settings)
+        && validPhaseStartedAt(request.resource.data);
     }
 
     function hostWaitingStartGame() {
@@ -74,13 +109,14 @@ service cloud.firestore {
         && request.resource.data.day == 1
         && progressVersion(resource.data) == 0
         && progressVersion(request.resource.data) == 1
-        && settingsUnchanged();
+        && settingsUnchanged()
+        && validPhaseStartedAt(request.resource.data);
     }
 
     function memberRoomUpdate(roomId) {
       return isMember(roomId)
         && (
-          waitingTiePolicyOnlyUpdate()
+          waitingLobbySettingsUpdate()
           || hostWaitingStartGame()
           || (
             resource.data.status == 'playing'
@@ -170,8 +206,8 @@ service cloud.firestore {
       let onlyVote = diff.hasOnly(['voteTarget', 'updatedAt']);
       return resource.data.isAlive == true
         && (
-          (phase == 'night' && onlyNight)
-          || (phase == 'vote' && onlyVote)
+          (phase == 'night' && onlyNight && phaseStillOpen(roomId))
+          || (phase == 'vote' && onlyVote && phaseStillOpen(roomId))
           || (room(roomId).status == 'waiting'
             && diff.hasOnly(['displayName', 'color', 'updatedAt']))
         );

@@ -47,6 +47,8 @@ Top-level Penpot frames on `screen/*` pages are named **`matrixId`**. Caps use `
 
 Frame widths: **entry** 420px, **results** / **in_room** 520px, **lobby** / **match/** 960px. Match mock frames are 1280px tall so `layout:match-stage` stays inside the artboard. `layout:match-ll` stays product-off (no chat column on match mocks). Match left column places the viewer's role section at the top, then one section that holds both the player roster and the role deck. Multi-column screens stretch the outermost section in each column to the same height, except a bottom section that is only controls and the phase heading when the viewer cannot act. Entry host/join use browser history for back; mocks omit in-app Back and トップへ戻る.
 
+**Deadline UI (2025-12):** Lobby `layout:lobby-main` includes numeric inputs for `phaseDurationsSeconds` (night/day/vote). Match `layout:match-stage` includes `PhaseClock` (remaining seconds + depleting bar under the phase heading). No manual phase-advance button on match mocks.
+
 **Shipping visual bar:** token, layout, copy, control structure, and PixelMplus fonts follow [`styles.css`](../apps/web/src/styles.css) / views.
 
 ## Identifiers from `types.ts`
@@ -77,7 +79,7 @@ Frame widths: **entry** 420px, **results** / **in_room** 520px, **lobby** / **ma
 
 | Key | `CAPABILITY_LAYOUT_SLOTS` |
 |-----|---------------------------|
-| `host` | `layout:shell-header`, `layout:lobby-main`, `layout:match-stage` |
+| `host` | `layout:shell-header`, `layout:lobby-main` |
 | `roleDivine` | `layout:match-lr` |
 | `aliveAction` | `layout:match-stage` |
 

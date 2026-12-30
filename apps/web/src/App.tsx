@@ -16,7 +16,7 @@ import {
   buildStartPayload,
   shuffleAssignments,
 } from './gameHost.js';
-import { commitHostAdvance } from './hostAdvanceTransaction.js';
+import { usePhaseDriver } from './hooks/usePhaseDriver.js';
 import { useRoomRecord } from './container/useRoomRecord.js';
 import type { CopyContext } from './copy/index.js';
 import type { EntryPath } from './presentation/types.js';
@@ -36,7 +36,6 @@ import {
 import { decideResumePlayerTouch } from './session/resumePlayer.js';
 import {
   EntryView,
-  HOST_NO_ASSIGNMENTS_MSG,
   InRoomView,
   LobbyView,
   MatchView,
@@ -201,8 +200,32 @@ export function App() {
     [rulePack, record.players],
   );
 
-  const canAdvancePhase =
-    Boolean(joinedRoomId) && hasHostAssignments(joinedRoomId!);
+  const hostAssignments = useMemo(() => {
+    if (!joinedRoomId || !hasHostAssignments(joinedRoomId)) return null;
+    const raw = sessionStorage.getItem(assignmentsStorageKey(joinedRoomId));
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as { playerId: string; roleId: string }[];
+    } catch {
+      return null;
+    }
+  }, [joinedRoomId, record.room?.progress?.version, record.room?.phase]);
+
+  const isStartTerminal = Boolean(hostAssignments);
+
+  const [driverError, setDriverError] = useState<string | null>(null);
+
+  usePhaseDriver({
+    db,
+    enabled: isStartTerminal,
+    roomId: joinedRoomId,
+    hostUid: uid,
+    room: record.room,
+    players: record.players,
+    rulePack,
+    assignments: hostAssignments,
+    setDriverError,
+  });
 
   const createRoom = useCallback(async () => {
     setError(null);
@@ -318,6 +341,7 @@ export function App() {
         phase: 'night',
         day: 1,
         'progress.version': 1,
+        'progress.phaseStartedAt': serverTimestamp(),
       });
       const self = assignments.find((a) => a.playerId === uid);
       if (self) record.setMyRoleId(self.roleId);
@@ -344,45 +368,15 @@ export function App() {
     });
   }, [joinedRoomId, targetId, uid]);
 
-  const updateTiePolicy = useCallback(
-    async (tieVotePolicy: 'noExecutionOnTie' | 'randomAmongTied') => {
+  const updateLobbySettings = useCallback(
+    async (settings: typeof defaultRulePack.defaultSettings) => {
       if (!joinedRoomId || !uid || record.room?.status !== 'waiting') return;
-      await updateDoc(doc(db, 'rooms', joinedRoomId), {
-        settings: { ...record.room.settings, tieVotePolicy },
-      });
+      await updateDoc(doc(db, 'rooms', joinedRoomId), { settings });
     },
     [joinedRoomId, record.room, uid],
   );
 
-  const hostAdvancePhase = useCallback(async () => {
-    if (!joinedRoomId || !record.room || !uid) return;
-    if (!hasHostAssignments(joinedRoomId)) {
-      setError(HOST_NO_ASSIGNMENTS_MSG);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const rawAssign = sessionStorage.getItem(assignmentsStorageKey(joinedRoomId));
-      if (!rawAssign) throw new Error(HOST_NO_ASSIGNMENTS_MSG);
-      const assignments = JSON.parse(rawAssign) as {
-        playerId: string;
-        roleId: string;
-      }[];
-      await commitHostAdvance({
-        db,
-        roomId: joinedRoomId,
-        hostUid: uid,
-        rulePack,
-        assignments,
-        playerIds: record.players.map((p) => p.id),
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '進行に失敗しました');
-    } finally {
-      setBusy(false);
-    }
-  }, [joinedRoomId, record.players, record.room, rulePack, uid]);
+  const displayedError = error ?? driverError;
 
   if (screenProjection.screen === 'entry') {
     return (
@@ -393,7 +387,7 @@ export function App() {
         color={color}
         roomId={roomId}
         busy={busy}
-        error={error}
+        error={displayedError}
         colorOptions={PLAYER_COLOR_OPTIONS}
         onEntryPathChange={setEntryPath}
         onDisplayNameChange={setDisplayName}
@@ -413,7 +407,7 @@ export function App() {
       <RoomShell
         showShellHeader={layoutZones['layout:shell-header']}
         roomCode={joinedRoomId}
-        error={error}
+        error={displayedError}
         warn={null}
         onLeaveRoom={leaveRoom}
       >
@@ -427,7 +421,7 @@ export function App() {
       wide={roomShellWide}
       showShellHeader={layoutZones['layout:shell-header']}
       roomCode={joinedRoomId}
-      error={error}
+      error={displayedError}
       warn={null}
       onLeaveRoom={leaveRoom}
       startGame={
@@ -439,15 +433,26 @@ export function App() {
           : null
       }
     >
-      {screenProjection.screen === 'lobby' && record.room && (
+      {screenProjection.screen === 'lobby' && record.room && (() => {
+        const lobbyRoom = record.room;
+        return (
         <LobbyView
           layoutZones={layoutZones}
-          room={record.room}
+          room={lobbyRoom}
           players={record.players}
           rulePack={rulePack}
-          onUpdateTiePolicy={(policy) => void updateTiePolicy(policy)}
+          onUpdateTiePolicy={(policy) =>
+            void updateLobbySettings({ ...lobbyRoom.settings, tieVotePolicy: policy })
+          }
+          onUpdatePhaseDurations={(phaseDurationsSeconds) =>
+            void updateLobbySettings({ ...lobbyRoom.settings, phaseDurationsSeconds })
+          }
+          onUpdateSeerFirstNight={(seerActsOnFirstNight) =>
+            void updateLobbySettings({ ...lobbyRoom.settings, seerActsOnFirstNight })
+          }
         />
-      )}
+        );
+      })()}
 
       {screenProjection.screen.startsWith('match/') && record.room && (
         <MatchView
@@ -464,11 +469,9 @@ export function App() {
           copyContext={copyContext}
           targetId={targetId}
           busy={busy}
-          hostAdvanceDisabled={!canAdvancePhase}
           onTargetIdChange={setTargetId}
           onSubmitNight={() => void submitNight()}
           onSubmitVote={() => void submitVote()}
-          onHostAdvance={() => void hostAdvancePhase()}
         />
       )}
 

@@ -153,6 +153,52 @@ body {
   flex: 0 0 auto;
 }
 
+.phase-clock {
+  margin-top: 0.65rem;
+}
+
+.phase-clock-remaining {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-caption);
+  color: var(--accent-soft);
+}
+
+.phase-clock-pending {
+  color: var(--muted);
+  margin-left: 0.35rem;
+}
+
+.phase-clock-bar {
+  height: 0.35rem;
+  border-radius: 999px;
+  background: var(--surface-deep);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.phase-clock-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-soft));
+  transition: width 0.25s linear;
+}
+
+.phase-clock-stall {
+  margin: 0.5rem 0 0;
+  color: var(--danger);
+  font-size: 0.85em;
+}
+
+.lobby-duration-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.lobby-duration-grid input {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
 .match-role-deck-title {
   margin-top: 0.75rem;
 }

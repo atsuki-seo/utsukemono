@@ -1,3 +1,4 @@
+import { Timestamp } from 'firebase/firestore';
 import { describe, it, beforeEach, afterAll } from 'vitest';
 import {
   getEnv,
@@ -35,7 +36,15 @@ describe('投票は vote フェーズのみ', () => {
     await assertFails(
       updateDoc(doc(db, 'rooms/r1/players/p1'), { voteTarget: 'p2' }),
     );
-    await seedRoom(e, 'r1', 'host1', { status: 'playing', phase: 'vote', day: 1 });
+    await seedRoom(e, 'r1', 'host1', {
+      status: 'playing',
+      phase: 'vote',
+      day: 1,
+      progress: {
+        version: 1,
+        phaseStartedAt: Timestamp.fromMillis(Date.now() - 5_000),
+      },
+    });
     await assertSucceeds(
       updateDoc(doc(db, 'rooms/r1/players/p1'), { voteTarget: 'p2' }),
     );

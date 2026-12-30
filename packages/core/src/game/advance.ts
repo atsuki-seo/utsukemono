@@ -23,6 +23,8 @@ export function advancePhase(
     events.push({ type: 'night_resolved', resolution });
     next = applyWinner(next, rulePack);
     if (next.status === 'finished') {
+      next = clearEphemeralActions(next);
+      next = { ...next, phase: null };
       assertInvariants(next, rulePack);
       return { state: next, events };
     }

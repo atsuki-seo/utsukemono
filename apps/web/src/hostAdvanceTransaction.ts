@@ -23,7 +23,7 @@ type RoomDoc = {
   day: number;
   settings: RulePack['defaultSettings'];
   publicState: Record<string, unknown>;
-  progress?: { version: number };
+  progress?: { version: number; phaseStartedAt?: unknown };
   winner?: { factionId: string; predicateId: string } | null;
 };
 
@@ -53,6 +53,13 @@ function applyPlayerResets(
   }
 }
 
+export class HostAdvanceConflictError extends Error {
+  constructor() {
+    super('進行が競合しました（他の端末が先に進めた可能性があります）');
+    this.name = 'HostAdvanceConflictError';
+  }
+}
+
 export async function commitHostAdvance(params: {
   db: Firestore;
   roomId: string;
@@ -60,8 +67,9 @@ export async function commitHostAdvance(params: {
   rulePack: RulePack;
   assignments: { playerId: string; roleId: string }[];
   playerIds: string[];
+  expectedVersion?: number;
 }) {
-  const { db, roomId, hostUid, rulePack, assignments, playerIds } = params;
+  const { db, roomId, hostUid, rulePack, assignments, playerIds, expectedVersion } = params;
   const roomRef = doc(db, 'rooms', roomId);
 
   await runTransaction(db, async (txn) => {
@@ -69,6 +77,9 @@ export async function commitHostAdvance(params: {
     if (!roomSnap.exists()) throw new Error('部屋がありません');
     const room = roomSnap.data() as RoomDoc;
     const version = room.progress?.version ?? 0;
+    if (expectedVersion !== undefined && version !== expectedVersion) {
+      throw new HostAdvanceConflictError();
+    }
 
     const rows: PlayerRow[] = [];
     for (const id of playerIds) {
@@ -113,7 +124,7 @@ export async function commitHostAdvance(params: {
       actorId: hostUid,
     });
 
-    txn.update(roomRef, {
+  txn.update(roomRef, {
       phase: next.phase,
       day: next.day,
       status: next.status,
@@ -121,6 +132,10 @@ export async function commitHostAdvance(params: {
       'publicState.lastEventHash': hash,
       'publicState.lastProtectedTargetId': next.lastProtectedTargetId,
       'progress.version': version + 1,
+      'progress.phaseStartedAt':
+        next.status === 'playing' && next.phase !== null
+          ? serverTimestamp()
+          : null,
     });
   });
 }

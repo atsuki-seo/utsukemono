@@ -1,3 +1,4 @@
+import { Timestamp } from 'firebase/firestore';
 import { describe, it, beforeEach, afterAll } from 'vitest';
 import {
   getEnv,
@@ -37,7 +38,15 @@ describe('夜行動は night フェーズのみ', () => {
         nightAction: { targetId: 'p2' },
       }),
     );
-    await seedRoom(e, 'r1', 'host1', { status: 'playing', phase: 'night', day: 1 });
+    await seedRoom(e, 'r1', 'host1', {
+      status: 'playing',
+      phase: 'night',
+      day: 1,
+      progress: {
+        version: 1,
+        phaseStartedAt: Timestamp.fromMillis(Date.now() - 5_000),
+      },
+    });
     await assertSucceeds(
       updateDoc(doc(db, 'rooms/r1/players/p1'), {
         nightAction: { targetId: 'p2' },
