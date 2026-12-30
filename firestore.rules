@@ -42,16 +42,25 @@ service cloud.firestore {
 
     function validPhaseDurations(d) {
       return d.keys().hasAll(['night', 'day', 'vote'])
-        && d.night is int && d.night >= 10 && d.night <= 600
-        && d.day is int && d.day >= 10 && d.day <= 600
-        && d.vote is int && d.vote >= 10 && d.vote <= 600;
+        && d.night is int && d.night >= 15 && d.night <= 600 && d.night % 15 == 0
+        && d.day is int && d.day >= 15 && d.day <= 600 && d.day % 15 == 0
+        && d.vote is int && d.vote >= 15 && d.vote <= 600 && d.vote % 15 == 0;
+    }
+
+    function validRoleCounts(c) {
+      return c.keys().hasAll(['villager', 'werewolf', 'seer', 'bodyguard'])
+        && c.villager is int && c.villager >= 0 && c.villager <= 30
+        && c.werewolf is int && c.werewolf >= 0 && c.werewolf <= 30
+        && c.seer is int && c.seer >= 0 && c.seer <= 30
+        && c.bodyguard is int && c.bodyguard >= 0 && c.bodyguard <= 30;
     }
 
     function validSettingsShape(s) {
-      return s.keys().hasAll(['seerActsOnFirstNight', 'tieVotePolicy', 'phaseDurationsSeconds'])
+      return s.keys().hasAll(['seerActsOnFirstNight', 'tieVotePolicy', 'phaseDurationsSeconds', 'roleCounts'])
         && s.seerActsOnFirstNight is bool
         && s.tieVotePolicy in tieVotePolicyValues()
-        && validPhaseDurations(s.phaseDurationsSeconds);
+        && validPhaseDurations(s.phaseDurationsSeconds)
+        && validRoleCounts(s.roleCounts);
     }
 
     function settingsUnchanged() {
@@ -60,7 +69,6 @@ service cloud.firestore {
 
     function waitingLobbySettingsUpdate() {
       return resource.data.status == 'waiting'
-        && validSettingsShape(resource.data.settings)
         && validSettingsShape(request.resource.data.settings)
         && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['settings']);
@@ -98,7 +106,6 @@ service cloud.firestore {
       return progressVersion(request.resource.data)
           == progressVersion(resource.data) + 1
         && settingsUnchanged()
-        && validSettingsShape(request.resource.data.settings)
         && validPhaseStartedAt(request.resource.data);
     }
 
@@ -116,22 +123,18 @@ service cloud.firestore {
     function memberRoomUpdate(roomId) {
       return isMember(roomId)
         && (
-          waitingLobbySettingsUpdate()
-          || hostWaitingStartGame()
-          || (
-            resource.data.status == 'playing'
-            && hostProgressAdvance()
-          )
-          || (
-            resource.data.status == 'playing'
-            && request.resource.data.status == 'finished'
-            && hostProgressAdvance()
-          )
-          || (
-            resource.data.status == 'finished'
-            && request.resource.data.status == 'finished'
-            && hostProgressAdvance()
-          )
+          resource.data.status == 'waiting'
+            ? (waitingLobbySettingsUpdate() || hostWaitingStartGame())
+            : (
+              hostProgressAdvance()
+              && (
+                (resource.data.status == 'playing'
+                  && (request.resource.data.status == 'playing'
+                    || request.resource.data.status == 'finished'))
+                || (resource.data.status == 'finished'
+                  && request.resource.data.status == 'finished')
+              )
+            )
         );
     }
 
@@ -199,18 +202,39 @@ service cloud.firestore {
         && request.resource.data.voteTarget == null;
     }
 
+    function validNightAction(action) {
+      return action is map
+        && (
+          (action.keys().hasOnly(['targetId']) && action.targetId is string)
+          || (action.keys().hasOnly(['skip']) && action.skip == true)
+        );
+    }
+
     function playerSelfUpdate(roomId) {
       let phase = room(roomId).phase;
       let diff = request.resource.data.diff(resource.data).affectedKeys();
       let onlyNight = diff.hasOnly(['nightAction', 'updatedAt']);
       let onlyVote = diff.hasOnly(['voteTarget', 'updatedAt']);
-      return resource.data.isAlive == true
+      let nightOk = phase == 'night'
+        && onlyNight
+        && phaseStillOpen(roomId)
+        && validNightAction(request.resource.data.nightAction)
         && (
-          (phase == 'night' && onlyNight && phaseStillOpen(roomId))
-          || (phase == 'vote' && onlyVote && phaseStillOpen(roomId))
-          || (room(roomId).status == 'waiting'
-            && diff.hasOnly(['displayName', 'color', 'updatedAt']))
+          resource.data.isAlive == true
+          || (
+            request.resource.data.nightAction.keys().hasOnly(['skip'])
+            && request.resource.data.nightAction.skip == true
+          )
         );
+      return (
+        nightOk
+        || (resource.data.isAlive == true
+          && phase == 'vote'
+          && onlyVote
+          && phaseStillOpen(roomId))
+        || (room(roomId).status == 'waiting'
+          && diff.hasOnly(['displayName', 'color', 'updatedAt']))
+      );
     }
   }
 }

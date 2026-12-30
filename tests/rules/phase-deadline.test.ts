@@ -16,6 +16,7 @@ const defaultSettings = {
   seerActsOnFirstNight: true,
   tieVotePolicy: 'noExecutionOnTie',
   phaseDurationsSeconds: { night: 30, day: 60, vote: 30 },
+  roleCounts: { villager: 2, werewolf: 1, seer: 1, bodyguard: 1 },
 };
 
 function openNightProgress(version: number) {
@@ -105,7 +106,21 @@ describe('フェーズ締切 (progress.phaseStartedAt + settings)', () => {
       updateDoc(doc(host, 'rooms/r1'), {
         settings: {
           ...defaultSettings,
-          phaseDurationsSeconds: { night: 45, day: 90, vote: 40 },
+          phaseDurationsSeconds: { night: 45, day: 90, vote: 45 },
+        },
+      }),
+    );
+  });
+
+  it('15秒刻みでないフェーズ秒数は拒否する', async () => {
+    const e = await getEnv();
+    await seedRoom(e, 'r1', 'host1');
+    const host = authedDb(e, 'host1');
+    await assertFails(
+      updateDoc(doc(host, 'rooms/r1'), {
+        settings: {
+          ...defaultSettings,
+          phaseDurationsSeconds: { night: 40, day: 90, vote: 45 },
         },
       }),
     );

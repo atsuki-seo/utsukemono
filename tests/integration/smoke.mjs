@@ -11,6 +11,7 @@ import {
   connectFirestoreEmulator,
   doc,
   getFirestore,
+  serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
@@ -44,6 +45,7 @@ await setDoc(doc(host.db, 'rooms', roomId), {
     seerActsOnFirstNight: true,
     tieVotePolicy: 'noExecutionOnTie',
     phaseDurationsSeconds: { night: 30, day: 60, vote: 30 },
+    roleCounts: { villager: 2, werewolf: 1, seer: 1, bodyguard: 1 },
   },
   publicState: {},
   meta: { rulePackId: 'RulePack-JP-Standard', hostPlayerId: hostId },
@@ -66,6 +68,7 @@ await updateDoc(doc(host.db, 'rooms', roomId), {
   phase: 'night',
   day: 1,
   'progress.version': 1,
+  'progress.phaseStartedAt': serverTimestamp(),
 });
 
 await updateDoc(doc(guest.db, 'rooms', roomId, 'players', guestId), {
@@ -75,11 +78,13 @@ await updateDoc(doc(guest.db, 'rooms', roomId, 'players', guestId), {
 await updateDoc(doc(host.db, 'rooms', roomId), {
   phase: 'day',
   'progress.version': 2,
+  'progress.phaseStartedAt': serverTimestamp(),
 });
 
 await updateDoc(doc(host.db, 'rooms', roomId), {
   phase: 'vote',
   'progress.version': 3,
+  'progress.phaseStartedAt': serverTimestamp(),
 });
 
 await updateDoc(doc(host.db, 'rooms', roomId, 'players', hostId), {
@@ -93,6 +98,7 @@ await updateDoc(doc(host.db, 'rooms', roomId), {
   phase: 'night',
   day: 2,
   'progress.version': 4,
+  'progress.phaseStartedAt': serverTimestamp(),
 });
 
 console.log('smoke ok: waiting→playing→night→day→vote→night');

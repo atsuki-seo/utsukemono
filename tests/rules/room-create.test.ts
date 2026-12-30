@@ -31,6 +31,7 @@ describe('部屋作成', () => {
           seerActsOnFirstNight: true,
           tieVotePolicy: 'noExecutionOnTie',
           phaseDurationsSeconds: { night: 30, day: 60, vote: 30 },
+          roleCounts: { villager: 2, werewolf: 1, seer: 1, bodyguard: 1 },
         },
         publicState: {},
         meta: { rulePackId: 'RulePack-JP-Standard', hostPlayerId: 'u1' },
