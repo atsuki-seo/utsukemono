@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react';
 
+type StartGameAction = {
+  disabled: boolean;
+  onStartGame: () => void;
+};
+
 type Props = {
   wide?: boolean;
   showShellHeader: boolean;
@@ -7,6 +12,7 @@ type Props = {
   error: string | null;
   warn: string | null;
   onLeaveRoom: () => void;
+  startGame?: StartGameAction | null;
   children: ReactNode;
 };
 
@@ -17,6 +23,7 @@ export function RoomShell({
   error,
   warn,
   onLeaveRoom,
+  startGame,
   children,
 }: Props) {
   return (
@@ -27,9 +34,21 @@ export function RoomShell({
           {roomCode && (
             <header className="room-header layout-zone" data-layout-zone="layout:shell-header">
               <p className="tagline">部屋 {roomCode}</p>
-              <button type="button" className="secondary leave-room" onClick={onLeaveRoom}>
-                退室
-              </button>
+              <div className="room-header-actions">
+                {startGame && (
+                  <button
+                    type="button"
+                    className="cap-region-host start-game"
+                    disabled={startGame.disabled}
+                    onClick={startGame.onStartGame}
+                  >
+                    ゲーム開始（配役）
+                  </button>
+                )}
+                <button type="button" className="secondary leave-room" onClick={onLeaveRoom}>
+                  退室
+                </button>
+              </div>
             </header>
           )}
         </>

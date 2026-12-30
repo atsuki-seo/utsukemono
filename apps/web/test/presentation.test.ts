@@ -101,6 +101,9 @@ describe('deriveCapabilityRegions', () => {
     expect(deriveCapabilityRegions(playingNight, rulePack).host).toBe(true);
     expect(
       deriveCapabilityRegions({ ...playingNight, uid: 'other' }, rulePack).host,
+    ).toBe(true);
+    expect(
+      deriveCapabilityRegions({ ...playingNight, uid: null }, rulePack).host,
     ).toBe(false);
   });
 
@@ -176,12 +179,19 @@ describe('deriveLayoutZones', () => {
     expect(deriveLayoutZones(projection, input, caps, 'host')['layout:match-ll']).toBe(false);
   });
 
+  it('lobby settings stay available for every signed-in viewer', () => {
+    const guestLobby = baseInput({ uid: 'guest-1' });
+    expect(deriveCapabilityRegions(guestLobby, rulePack).host).toBe(true);
+    expect(deriveScreenId(guestLobby)).toEqual({ screen: 'lobby', guard: 'ok' });
+  });
+
   it('lobby and match Feign-style zones', () => {
     const lobby = deriveScreenId(baseInput());
     const caps = deriveCapabilityRegions(baseInput(), rulePack);
     const lobbyZones = deriveLayoutZones(lobby, baseInput(), caps, 'pick');
     expect(lobbyZones['layout:lobby-aside']).toBe(true);
     expect(lobbyZones['layout:lobby-main']).toBe(true);
+    expect(lobbyZones['layout:lobby-host-hint']).toBe(false);
 
     const match = deriveScreenId(
       baseInput({ room: baseRoom({ status: 'playing', phase: 'night', day: 1 }) }),
@@ -194,6 +204,7 @@ describe('deriveLayoutZones', () => {
 
   it('CAPABILITY_LAYOUT_SLOTS documents cap placement', () => {
     expect(CAPABILITY_LAYOUT_SLOTS.host).toContain('layout:lobby-main');
+    expect(CAPABILITY_LAYOUT_SLOTS.host).toContain('layout:shell-header');
     expect(CAPABILITY_LAYOUT_SLOTS.roleDivine).toEqual(['layout:match-lr']);
   });
 });

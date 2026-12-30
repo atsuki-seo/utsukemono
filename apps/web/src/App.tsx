@@ -59,8 +59,22 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [targetId, setTargetId] = useState('');
   const [busy, setBusy] = useState(false);
-  const [entryPath, setEntryPath] = useState<EntryPath>('pick');
+  const [entryPath, setEntryPathState] = useState<EntryPath>('pick');
   const resumePlayerTouchedRef = useRef(false);
+
+  const setEntryPath = useCallback((path: EntryPath) => {
+    setEntryPathState(path);
+    const current =
+      window.history.state?.entryPath === 'host' || window.history.state?.entryPath === 'join'
+        ? window.history.state.entryPath
+        : 'pick';
+    if (path === current) return;
+    if (path === 'pick') {
+      window.history.replaceState({ entryPath: 'pick' }, '');
+      return;
+    }
+    window.history.pushState({ entryPath: path }, '');
+  }, []);
 
   const record = useRoomRecord({
     joinedRoomId,
@@ -103,6 +117,12 @@ export function App() {
   );
 
   useEffect(() => {
+    window.history.replaceState({ entryPath: 'pick' }, '');
+    const onPopState = (event: PopStateEvent) => {
+      const path = event.state?.entryPath;
+      setEntryPathState(path === 'host' || path === 'join' ? path : 'pick');
+    };
+    window.addEventListener('popstate', onPopState);
     void ensureAuth().then((id) => {
       setUid(id);
       const saved = readRoomSession();
@@ -113,6 +133,7 @@ export function App() {
         setColor(saved.color as PlayerColor);
       }
     });
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const leaveRoom = useCallback(() => {
@@ -127,7 +148,8 @@ export function App() {
     setTargetId('');
     setError(null);
     setBusy(false);
-    setEntryPath('pick');
+    setEntryPathState('pick');
+    window.history.replaceState({ entryPath: 'pick' }, '');
   }, [joinedRoomId]);
 
   useEffect(() => {
@@ -179,11 +201,8 @@ export function App() {
     [rulePack, record.players],
   );
 
-  const hostAssignmentsMissing =
-    Boolean(joinedRoomId) &&
-    capabilityRegions.host &&
-    record.room?.status === 'playing' &&
-    !hasHostAssignments(joinedRoomId!);
+  const canAdvancePhase =
+    Boolean(joinedRoomId) && hasHostAssignments(joinedRoomId!);
 
   const createRoom = useCallback(async () => {
     setError(null);
@@ -270,7 +289,7 @@ export function App() {
   }, [color, displayName, roomId]);
 
   const startGame = useCallback(async () => {
-    if (!joinedRoomId || !capabilityRegions.host || record.players.length < 2) return;
+    if (!joinedRoomId || !uid || record.players.length < 2) return;
     setBusy(true);
     setError(null);
     try {
@@ -307,7 +326,7 @@ export function App() {
     } finally {
       setBusy(false);
     }
-  }, [capabilityRegions.host, joinedRoomId, record, uid]);
+  }, [joinedRoomId, record, uid]);
 
   const submitNight = useCallback(async () => {
     if (!joinedRoomId || !uid || !targetId) return;
@@ -327,16 +346,16 @@ export function App() {
 
   const updateTiePolicy = useCallback(
     async (tieVotePolicy: 'noExecutionOnTie' | 'randomAmongTied') => {
-      if (!joinedRoomId || !capabilityRegions.host || record.room?.status !== 'waiting') return;
+      if (!joinedRoomId || !uid || record.room?.status !== 'waiting') return;
       await updateDoc(doc(db, 'rooms', joinedRoomId), {
         settings: { ...record.room.settings, tieVotePolicy },
       });
     },
-    [capabilityRegions.host, joinedRoomId, record.room],
+    [joinedRoomId, record.room, uid],
   );
 
   const hostAdvancePhase = useCallback(async () => {
-    if (!joinedRoomId || !capabilityRegions.host || !record.room || !uid) return;
+    if (!joinedRoomId || !record.room || !uid) return;
     if (!hasHostAssignments(joinedRoomId)) {
       setError(HOST_NO_ASSIGNMENTS_MSG);
       return;
@@ -363,7 +382,7 @@ export function App() {
     } finally {
       setBusy(false);
     }
-  }, [capabilityRegions.host, joinedRoomId, record.players, record.room, rulePack, uid]);
+  }, [joinedRoomId, record.players, record.room, rulePack, uid]);
 
   if (screenProjection.screen === 'entry') {
     return (
@@ -386,11 +405,6 @@ export function App() {
     );
   }
 
-  const showBackToEntry =
-    screenProjection.screen === 'in_room' &&
-    screenProjection.guard !== 'G:in_room_no_room_loading' &&
-    screenProjection.guard !== 'G:auth_pending';
-
   const roomShellWide =
     screenProjection.screen === 'lobby' || screenProjection.screen.startsWith('match/');
 
@@ -403,16 +417,10 @@ export function App() {
         warn={null}
         onLeaveRoom={leaveRoom}
       >
-        <InRoomView
-          guard={screenProjection.guard}
-          showBackToEntry={showBackToEntry}
-          onLeaveRoom={leaveRoom}
-        />
+        <InRoomView guard={screenProjection.guard} />
       </RoomShell>
     );
   }
-
-  const warn = hostAssignmentsMissing ? HOST_NO_ASSIGNMENTS_MSG : null;
 
   return (
     <RoomShell
@@ -420,8 +428,16 @@ export function App() {
       showShellHeader={layoutZones['layout:shell-header']}
       roomCode={joinedRoomId}
       error={error}
-      warn={warn}
+      warn={null}
       onLeaveRoom={leaveRoom}
+      startGame={
+        screenProjection.screen === 'lobby'
+          ? {
+              disabled: busy || record.players.length < 2,
+              onStartGame: () => void startGame(),
+            }
+          : null
+      }
     >
       {screenProjection.screen === 'lobby' && record.room && (
         <LobbyView
@@ -429,10 +445,7 @@ export function App() {
           room={record.room}
           players={record.players}
           rulePack={rulePack}
-          host={capabilityRegions.host}
-          busy={busy}
           onUpdateTiePolicy={(policy) => void updateTiePolicy(policy)}
-          onStartGame={() => void startGame()}
         />
       )}
 
@@ -451,7 +464,7 @@ export function App() {
           copyContext={copyContext}
           targetId={targetId}
           busy={busy}
-          hostAdvanceDisabled={hostAssignmentsMissing}
+          hostAdvanceDisabled={!canAdvancePhase}
           onTargetIdChange={setTargetId}
           onSubmitNight={() => void submitNight()}
           onSubmitVote={() => void submitVote()}
@@ -460,12 +473,7 @@ export function App() {
       )}
 
       {screenProjection.screen === 'results' && record.room && (
-        <ResultsView
-          layoutZones={layoutZones}
-          room={record.room}
-          rulePack={rulePack}
-          onLeaveRoom={leaveRoom}
-        />
+        <ResultsView layoutZones={layoutZones} room={record.room} rulePack={rulePack} />
       )}
     </RoomShell>
   );

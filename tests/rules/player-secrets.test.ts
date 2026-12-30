@@ -42,4 +42,35 @@ describe('他人の役職秘匿は読めない', () => {
       getDoc(doc(self, 'rooms/r1/players/p2/secrets/role')),
     );
   });
+
+  it('参加者は他プレイヤーの secrets を開始用に書ける', async () => {
+    const e = await getEnv();
+    await seedRoom(e, 'r1', 'host1');
+    await e.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'rooms/r1/players/guest1'), {
+        displayName: 'ゲスト',
+        color: '#4cae8f',
+        isAlive: true,
+      });
+      await setDoc(doc(ctx.firestore(), 'rooms/r1/players/p2'), {
+        displayName: '対象',
+        color: '#111111',
+        isAlive: true,
+      });
+    });
+    const guest = authedDb(e, 'guest1');
+    await assertSucceeds(
+      setDoc(doc(guest, 'rooms/r1/players/p2/secrets/role'), {
+        encryptedRole: 'cipher',
+        roleDecryptionMaterial: { wrappedKey: 'x' },
+      }),
+    );
+    const outsider = authedDb(e, 'p3');
+    await assertFails(
+      setDoc(doc(outsider, 'rooms/r1/players/p2/secrets/role'), {
+        encryptedRole: 'cipher',
+        roleDecryptionMaterial: { wrappedKey: 'x' },
+      }),
+    );
+  });
 });

@@ -7,10 +7,7 @@ export function deriveCapabilityRegions(
   input: PresentationInput,
   rulePack: RulePack,
 ): CapabilityRegions {
-  const host =
-    input.uid !== null &&
-    input.room !== null &&
-    input.room.meta.hostPlayerId === input.uid;
+  const host = input.uid !== null && input.room !== null;
 
   let roleDivine = false;
   if (input.myRoleId) {

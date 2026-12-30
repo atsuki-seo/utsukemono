@@ -58,6 +58,28 @@ export async function seedRoom(
       progress: { version: 0 },
       ...overrides,
     });
+    await setDoc(doc(admin, 'rooms', roomId, 'players', hostId), {
+      displayName: 'ホスト',
+      color: '#e85d4c',
+      isAlive: true,
+    });
+  });
+}
+
+export async function seedPlayer(
+  e: RulesTestEnvironment,
+  roomId: string,
+  playerId: string,
+  overrides: Record<string, unknown> = {},
+) {
+  await e.withSecurityRulesDisabled(async (ctx) => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, 'rooms', roomId, 'players', playerId), {
+      displayName: playerId,
+      color: '#4cae8f',
+      isAlive: true,
+      ...overrides,
+    });
   });
 }
 

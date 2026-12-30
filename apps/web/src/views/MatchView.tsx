@@ -69,31 +69,47 @@ export function MatchView(props: Props) {
   const resolutionLines = formatGameEvents(recentEvents.at(-1)?.payload.events, copyContext);
   const myRoleCard = myRoleId ? formatMyRoleCard(rulePack, myRoleId) : null;
   const aliveTargets = players.filter((p) => p.isAlive && p.id !== uid);
+  const showPrivatePanel =
+    Boolean(layoutZones['layout:match-lr']) &&
+    ((capabilityRegions.roleDivine && Boolean(divineLatest)) || resolutionLines.length > 0);
 
   return (
-    <div className="match-dashboard" data-screen={screen}>
+    <div
+      className={`match-dashboard${showPrivatePanel ? '' : ' match-dashboard--two'}`}
+      data-screen={screen}
+    >
       {layoutZones['layout:match-ul'] && (
-        <aside className="card layout-zone layout-match-ul" data-layout-zone="layout:match-ul">
-          <p className="phase">役職構成</p>
-          <div className="role-grid role-deck compact">
-            {rulePack.roles.map((r) => (
-              <div
-                key={r.id}
-                className={`role-item faction-${r.factionId}`}
-                data-faction={r.factionId}
-              >
-                <strong>{r.ui.label}</strong>
-              </div>
-            ))}
+        <aside className="layout-zone layout-match-ul" data-layout-zone="layout:match-ul">
+          {myRoleCard && (
+            <div className="card cap-region-role-self">
+              <p className="phase">あなたの役職</p>
+              <p className="role-self-label">{myRoleCard.label}</p>
+              <p>{myRoleCard.description}</p>
+            </div>
+          )}
+          <div className="card">
+            <p className="phase">プレイヤー</p>
+            <PlayerRoster players={players} />
+            <p className="phase match-role-deck-title">役職構成</p>
+            <div className="role-grid role-deck compact">
+              {rulePack.roles.map((r) => (
+                <div
+                  key={r.id}
+                  className={`role-item faction-${r.factionId}`}
+                  data-faction={r.factionId}
+                >
+                  <strong>{r.ui.label}</strong>
+                </div>
+              ))}
+            </div>
           </div>
         </aside>
       )}
 
       {layoutZones['layout:match-stage'] && (
         <section className="layout-zone layout-match-stage" data-layout-zone="layout:match-stage">
-          <div className="card">
+          <div className="card match-phase-card">
             <p className="phase">{formatPhaseHeading(room)}</p>
-            <PlayerRoster players={players} />
           </div>
 
           {submissionRows.length > 0 && (
@@ -147,31 +163,22 @@ export function MatchView(props: Props) {
             </div>
           )}
 
-          {capabilityRegions.host && (
-            <div className="card cap-region-host">
-              <button
-                type="button"
-                disabled={busy || hostAdvanceDisabled}
-                onClick={props.onHostAdvance}
-              >
-                {hostAdvanceLabel(room.phase)}
-              </button>
-            </div>
-          )}
+          <div className="card cap-region-host">
+            <button
+              type="button"
+              disabled={busy || hostAdvanceDisabled}
+              onClick={props.onHostAdvance}
+            >
+              {hostAdvanceLabel(room.phase)}
+            </button>
+          </div>
         </section>
       )}
 
-      {layoutZones['layout:match-lr'] && (
+      {showPrivatePanel && (
         <aside className="layout-zone layout-match-lr" data-layout-zone="layout:match-lr">
           <div className="card private-panel">
             <p className="phase">メモ（あなたのみ）</p>
-            {myRoleCard && (
-              <div className="cap-region-role-self">
-                <strong>あなたの役職</strong>
-                <p className="role-self-label">{myRoleCard.label}</p>
-                <p>{myRoleCard.description}</p>
-              </div>
-            )}
             {capabilityRegions.roleDivine && divineLatest && (
               <div className="cap-region-divine">
                 <strong>占い結果</strong>

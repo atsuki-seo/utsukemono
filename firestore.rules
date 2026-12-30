@@ -14,6 +14,11 @@ service cloud.firestore {
         && room(roomId).meta.hostPlayerId == request.auth.uid;
     }
 
+    function isMember(roomId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid));
+    }
+
     function isSelf(playerId) {
       return isSignedIn() && request.auth.uid == playerId;
     }
@@ -72,8 +77,8 @@ service cloud.firestore {
         && settingsUnchanged();
     }
 
-    function hostRoomUpdate(roomId) {
-      return isHost(roomId)
+    function memberRoomUpdate(roomId) {
+      return isMember(roomId)
         && (
           waitingTiePolicyOnlyUpdate()
           || hostWaitingStartGame()
@@ -98,8 +103,8 @@ service cloud.firestore {
       return eventId.matches('e[1-9][0-9]*');
     }
 
-    function validHostEventCreate(roomId, eventId) {
-      return isHost(roomId)
+    function validMemberEventCreate(roomId, eventId) {
+      return isMember(roomId)
         && validEventId(eventId)
         && request.resource.data.keys().hasAll(
             ['type', 'payload', 'prevHash', 'hash', 'actorId'])
@@ -117,7 +122,7 @@ service cloud.firestore {
         && request.resource.data.status == 'waiting'
         && progressVersion(request.resource.data) == 0
         && validSettingsShape(request.resource.data.settings);
-      allow update: if hostRoomUpdate(roomId);
+      allow update: if memberRoomUpdate(roomId);
       allow delete: if isHost(roomId);
 
       match /players/{playerId} {
@@ -132,21 +137,30 @@ service cloud.firestore {
           && noPlainRoleFields(request.resource.data)
           && (
             (isSelf(playerId) && playerSelfUpdate(roomId))
-            || isHost(roomId)
+            || (isMember(roomId)
+              && room(roomId).status == 'playing'
+              && playerAdvanceReset())
           );
         allow delete: if isHost(roomId);
 
         match /secrets/{docId} {
           allow read: if isSelf(playerId);
-          allow write: if isHost(roomId) || isSelf(playerId);
+          allow write: if isMember(roomId) || isSelf(playerId);
         }
       }
 
       match /events/{eventId} {
         allow read: if isSignedIn();
-        allow create: if validHostEventCreate(roomId, eventId);
+        allow create: if validMemberEventCreate(roomId, eventId);
         allow update, delete: if false;
       }
+    }
+
+    function playerAdvanceReset() {
+      let diff = request.resource.data.diff(resource.data).affectedKeys();
+      return diff.hasOnly(['isAlive', 'nightAction', 'voteTarget', 'updatedAt'])
+        && request.resource.data.nightAction == null
+        && request.resource.data.voteTarget == null;
     }
 
     function playerSelfUpdate(roomId) {

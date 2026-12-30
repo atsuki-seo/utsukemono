@@ -42,7 +42,7 @@ export function deriveLayoutZones(
       'layout:shell-header': true,
       'layout:lobby-aside': true,
       'layout:lobby-main': true,
-      'layout:lobby-host-hint': _caps.host,
+      'layout:lobby-host-hint': false,
     };
   }
 

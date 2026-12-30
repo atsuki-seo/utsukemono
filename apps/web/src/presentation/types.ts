@@ -85,7 +85,7 @@ export const CAPABILITY_LAYOUT_SLOTS: Record<
   keyof CapabilityRegions,
   readonly LayoutZoneId[]
 > = {
-  host: ['layout:lobby-main', 'layout:match-stage'],
+  host: ['layout:shell-header', 'layout:lobby-main', 'layout:match-stage'],
   roleDivine: ['layout:match-lr'],
   aliveAction: ['layout:match-stage'],
 };

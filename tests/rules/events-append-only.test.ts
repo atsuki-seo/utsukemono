@@ -3,6 +3,7 @@ import {
   getEnv,
   resetEnv,
   seedRoom,
+  seedPlayer,
   authedDb,
   assertFails,
   assertSucceeds,
@@ -11,7 +12,7 @@ import {
   updateDoc,
 } from './helpers.js';
 
-describe('events はホスト追記のみ', () => {
+describe('events は参加者追記のみ', () => {
   beforeEach(async () => {
     await resetEnv();
   });
@@ -21,12 +22,12 @@ describe('events はホスト追記のみ', () => {
     await e.cleanup();
   });
 
-  it('ゲストは events を作れない', async () => {
+  it('部屋にいないユーザーは events を作れない', async () => {
     const e = await getEnv();
     await seedRoom(e, 'r1', 'host1');
-    const guest = authedDb(e, 'guest');
+    const outsider = authedDb(e, 'guest');
     await assertFails(
-      setDoc(doc(guest, 'rooms/r1/events/e1'), {
+      setDoc(doc(outsider, 'rooms/r1/events/e1'), {
         type: 'test',
         payload: {},
         prevHash: 'genesis',
@@ -46,6 +47,22 @@ describe('events はホスト追記のみ', () => {
     );
     await assertFails(
       updateDoc(doc(host, 'rooms/r1/events/e1'), { type: 'tamper' }),
+    );
+  });
+
+  it('参加者は events を作れる', async () => {
+    const e = await getEnv();
+    await seedRoom(e, 'r1', 'host1');
+    await seedPlayer(e, 'r1', 'guest');
+    const guest = authedDb(e, 'guest');
+    await assertSucceeds(
+      setDoc(doc(guest, 'rooms/r1/events/e1'), {
+        type: 'test',
+        payload: {},
+        prevHash: 'genesis',
+        hash: 'abc',
+        actorId: 'guest',
+      }),
     );
   });
 });

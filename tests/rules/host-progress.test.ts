@@ -3,6 +3,7 @@ import {
   getEnv,
   resetEnv,
   seedRoom,
+  seedPlayer,
   authedDb,
   assertFails,
   assertSucceeds,
@@ -16,7 +17,7 @@ const defaultSettings = {
   tieVotePolicy: 'noExecutionOnTie',
 };
 
-describe('ホスト進行 CAS (progress.version)', () => {
+describe('部屋進行 CAS (progress.version)', () => {
   beforeEach(async () => {
     await resetEnv();
   });
@@ -26,7 +27,7 @@ describe('ホスト進行 CAS (progress.version)', () => {
     await e.cleanup();
   });
 
-  it('非ホストは phase を更新できない', async () => {
+  it('部屋にいないユーザーは phase を更新できない', async () => {
     const e = await getEnv();
     await seedRoom(e, 'r1', 'host1', {
       status: 'playing',
@@ -35,9 +36,9 @@ describe('ホスト進行 CAS (progress.version)', () => {
       settings: defaultSettings,
       progress: { version: 1 },
     });
-    const guest = authedDb(e, 'guest1');
+    const outsider = authedDb(e, 'guest1');
     await assertFails(
-      updateDoc(doc(guest, 'rooms/r1'), {
+      updateDoc(doc(outsider, 'rooms/r1'), {
         phase: 'vote',
         'progress.version': 2,
       }),
@@ -51,7 +52,26 @@ describe('ホスト進行 CAS (progress.version)', () => {
     );
   });
 
-  it('ホストも version を飛ばす更新はできない', async () => {
+  it('参加者は phase を更新できる', async () => {
+    const e = await getEnv();
+    await seedRoom(e, 'r1', 'host1', {
+      status: 'playing',
+      phase: 'day',
+      day: 1,
+      settings: defaultSettings,
+      progress: { version: 1 },
+    });
+    await seedPlayer(e, 'r1', 'guest1');
+    const guest = authedDb(e, 'guest1');
+    await assertSucceeds(
+      updateDoc(doc(guest, 'rooms/r1'), {
+        phase: 'vote',
+        'progress.version': 2,
+      }),
+    );
+  });
+
+  it('参加者も version を飛ばす更新はできない', async () => {
     const e = await getEnv();
     await seedRoom(e, 'r1', 'host1', {
       status: 'playing',
@@ -109,7 +129,53 @@ describe('ホスト進行 CAS (progress.version)', () => {
     );
   });
 
-  it('events は eventId 形式でホストのみ作成', async () => {
+  it('参加者も waiting 中に tieVotePolicy を変更できる', async () => {
+    const e = await getEnv();
+    await seedRoom(e, 'r1', 'host1');
+    await seedPlayer(e, 'r1', 'guest1');
+    const guest = authedDb(e, 'guest1');
+    await assertSucceeds(
+      updateDoc(doc(guest, 'rooms/r1'), {
+        settings: { ...defaultSettings, tieVotePolicy: 'randomAmongTied' },
+      }),
+    );
+  });
+
+  it('参加者は waiting からゲームを開始できる', async () => {
+    const e = await getEnv();
+    await seedRoom(e, 'r1', 'host1');
+    await seedPlayer(e, 'r1', 'guest1');
+    const guest = authedDb(e, 'guest1');
+    await assertSucceeds(
+      updateDoc(doc(guest, 'rooms/r1'), {
+        status: 'playing',
+        phase: 'night',
+        day: 1,
+        'progress.version': 1,
+      }),
+    );
+  });
+
+  it('参加者は playing 中に他プレイヤーの行動欄をリセットできる', async () => {
+    const e = await getEnv();
+    await seedRoom(e, 'r1', 'host1', {
+      status: 'playing',
+      phase: 'day',
+      day: 1,
+      settings: defaultSettings,
+      progress: { version: 1 },
+    });
+    await seedPlayer(e, 'r1', 'guest1');
+    const guest = authedDb(e, 'guest1');
+    await assertSucceeds(
+      updateDoc(doc(guest, 'rooms/r1/players/host1'), {
+        nightAction: null,
+        voteTarget: null,
+      }),
+    );
+  });
+
+  it('events は eventId 形式で参加者のみ作成', async () => {
     const e = await getEnv();
     await seedRoom(e, 'r1', 'host1', {
       status: 'playing',
