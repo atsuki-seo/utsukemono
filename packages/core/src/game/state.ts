@@ -5,7 +5,6 @@ import type {
   RulePack,
   RulePackSettings,
 } from '../types.js';
-import { getRoleById } from './roles.js';
 
 export function createPlayingState(params: {
   rulePack: RulePack;
@@ -27,9 +26,12 @@ export function createPlayingState(params: {
     settings,
     rulePackId: params.rulePack.id,
     players,
-    nightActions: players
-      .filter((p) => getRoleById(params.rulePack, p.roleId)?.nightActionKind)
-      .map((p) => ({ playerId: p.id, targetId: null, locked: false })),
+    nightActions: players.map((p) => ({
+      playerId: p.id,
+      targetId: null,
+      skip: false,
+      locked: false,
+    })),
     votes: players.map((p) => ({
       voterId: p.id,
       targetId: null,
@@ -62,6 +64,7 @@ export function clearEphemeralActions(state: GameState): GameState {
     nightActions: state.nightActions.map((n) => ({
       ...n,
       targetId: null,
+      skip: false,
       locked: false,
     })),
     votes: state.votes.map((v) => ({

@@ -57,9 +57,31 @@ export function setNightAction(
   return {
     ...state,
     nightActions: state.nightActions.map((n) =>
-      n.playerId === playerId ? { ...n, targetId, locked: false } : n,
+      n.playerId === playerId ? { ...n, targetId, skip: false, locked: false } : n,
     ),
   };
+}
+
+export function setNightSkip(state: GameState, playerId: PlayerId): GameState {
+  if (state.phase !== 'night') {
+    throw new Error('夜フェーズではありません');
+  }
+  const player = findPlayer(state, playerId);
+  if (!player) throw new Error('プレイヤーが見つかりません');
+
+  const existing = state.nightActions.some((n) => n.playerId === playerId);
+  const nightActions = existing
+    ? state.nightActions.map((n) =>
+        n.playerId === playerId
+          ? { ...n, targetId: null, skip: true, locked: false }
+          : n,
+      )
+    : [
+        ...state.nightActions,
+        { playerId, targetId: null, skip: true, locked: false },
+      ];
+
+  return { ...state, nightActions };
 }
 
 export function lockNightActions(state: GameState): GameState {

@@ -1,3 +1,4 @@
+import { defaultRoleCounts } from '../game/roleCounts.js';
 import { DEFAULT_PHASE_DURATIONS_SECONDS, type RulePack } from '../types.js';
 
 export const RULE_PACK_JP_STANDARD_ID = 'RulePack-JP-Standard';
@@ -62,6 +63,7 @@ export const rulePackJpStandard: RulePack = {
     seerActsOnFirstNight: true,
     tieVotePolicy: 'noExecutionOnTie',
     phaseDurationsSeconds: { ...DEFAULT_PHASE_DURATIONS_SECONDS },
+    roleCounts: defaultRoleCounts(5),
   },
   playPhaseCycle: ['night', 'day', 'vote'],
   nightResolutionOrder: ['protect', 'kill', 'divine'],

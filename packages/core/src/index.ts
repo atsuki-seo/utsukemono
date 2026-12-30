@@ -3,6 +3,7 @@ export * from './invariants.js';
 export * from './rulepack/rulePackJpStandard.js';
 export * from './game/state.js';
 export * from './game/roles.js';
+export * from './game/roleCounts.js';
 export * from './game/night.js';
 export * from './game/vote.js';
 export * from './game/win.js';

@@ -9,6 +9,7 @@
   "settings": {
     "seerActsOnFirstNight": true,
     "tieVotePolicy": "noExecutionOnTie",
-    "phaseDurationsSeconds": { "night": 30, "day": 60, "vote": 30 }
+    "phaseDurationsSeconds": { "night": 30, "day": 60, "vote": 30 },
+    "roleCounts": { "villager": 1, "werewolf": 1, "seer": 1, "bodyguard": 1 }
   }
 }

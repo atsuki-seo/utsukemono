@@ -8,6 +8,7 @@ import {
   isVotePhaseComplete,
   rulePackJpStandard,
   setNightAction,
+  setNightSkip,
   setVote,
 } from '../../src/index.js';
 
@@ -20,7 +21,7 @@ const fourPlayers = JSON.parse(
 };
 
 describe('phaseCompletion', () => {
-  it('night early completion requires every actor who can act', () => {
+  it('night early completion requires every player to act or skip', () => {
     const { assignments, settings } = fourPlayers;
     let state = createPlayingState({
       rulePack: rulePackJpStandard,
@@ -30,9 +31,55 @@ describe('phaseCompletion', () => {
     expect(isNightPhaseComplete(state, rulePackJpStandard)).toBe(false);
     const villager = assignments.find((a) => a.roleId === 'villager')!.playerId;
     for (const a of assignments) {
+      if (a.roleId === 'villager') {
+        state = setNightSkip(state, a.playerId);
+        continue;
+      }
+      state = setNightAction(state, a.playerId, villager, rulePackJpStandard);
+    }
+    expect(isNightPhaseComplete(state, rulePackJpStandard)).toBe(true);
+  });
+
+  it('night stays open until a player with no night job skips', () => {
+    const { assignments, settings } = fourPlayers;
+    let state = createPlayingState({
+      rulePack: rulePackJpStandard,
+      assignments,
+      settings,
+    });
+    const villager = assignments.find((a) => a.roleId === 'villager')!.playerId;
+    for (const a of assignments) {
       if (a.roleId === 'villager') continue;
       state = setNightAction(state, a.playerId, villager, rulePackJpStandard);
     }
+    expect(isNightPhaseComplete(state, rulePackJpStandard)).toBe(false);
+    state = setNightSkip(state, villager);
+    expect(isNightPhaseComplete(state, rulePackJpStandard)).toBe(true);
+  });
+
+  it('night stays open until a dead player skips', () => {
+    const { assignments, settings } = fourPlayers;
+    let state = createPlayingState({
+      rulePack: rulePackJpStandard,
+      assignments,
+      settings,
+    });
+    const villager = assignments.find((a) => a.roleId === 'villager')!.playerId;
+    state = {
+      ...state,
+      players: state.players.map((p) =>
+        p.id === villager ? { ...p, isAlive: false } : p,
+      ),
+    };
+    const livingTarget = assignments.find(
+      (a) => a.playerId !== villager && a.roleId !== 'werewolf',
+    )!.playerId;
+    for (const a of assignments) {
+      if (a.playerId === villager) continue;
+      state = setNightAction(state, a.playerId, livingTarget, rulePackJpStandard);
+    }
+    expect(isNightPhaseComplete(state, rulePackJpStandard)).toBe(false);
+    state = setNightSkip(state, villager);
     expect(isNightPhaseComplete(state, rulePackJpStandard)).toBe(true);
   });
 

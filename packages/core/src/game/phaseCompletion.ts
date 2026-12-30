@@ -14,10 +14,10 @@ export function phaseDurationSeconds(
 export function isNightPhaseComplete(state: GameState, rulePack: RulePack): boolean {
   if (state.phase !== 'night') return false;
   for (const player of state.players) {
-    if (!player.isAlive) continue;
-    if (!canActAtNight(state, player.id, rulePack)) continue;
     const draft = state.nightActions.find((n) => n.playerId === player.id);
-    if (!draft?.targetId) return false;
+    if (draft?.skip) continue;
+    if (draft?.targetId && canActAtNight(state, player.id, rulePack)) continue;
+    return false;
   }
   return true;
 }

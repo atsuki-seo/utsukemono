@@ -26,10 +26,18 @@ export const DEFAULT_PHASE_DURATIONS_SECONDS: PhaseDurationsSeconds = {
   vote: 30,
 };
 
+export type RoleCounts = {
+  villager: number;
+  werewolf: number;
+  seer: number;
+  bodyguard: number;
+};
+
 export type RulePackSettings = {
   seerActsOnFirstNight: boolean;
   tieVotePolicy: TieVotePolicy;
   phaseDurationsSeconds: PhaseDurationsSeconds;
+  roleCounts: RoleCounts;
 };
 
 export type RoleDefinition = {
@@ -76,6 +84,7 @@ export type PlayerPrivate = PlayerPublic & {
 export type NightActionDraft = {
   playerId: PlayerId;
   targetId: PlayerId | null;
+  skip: boolean;
   locked: boolean;
 };
 
