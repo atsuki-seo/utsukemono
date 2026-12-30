@@ -55,8 +55,8 @@ Session の `entryPath: 'pick' | 'host' | 'join'` は ScreenId ではない（Fe
 |----------|----------------------------|-------------------------------------|-----------|
 | `entry` | `layout:entry-brand`；`layout:entry-path`（`entryPath=pick`）／`layout:entry-profile` + `layout:entry-host` or `layout:entry-join` | — | [`EntryView`](../apps/web/src/views/EntryView.tsx) |
 | `in_room` | `layout:shell-header`；`layout:in-room-guard` | — | [`InRoomView`](../apps/web/src/views/InRoomView.tsx) + [`RoomShell`](../apps/web/src/views/RoomShell.tsx) |
-| `lobby` | `layout:shell-header`；`layout:lobby-aside`（左＝参加者）；`layout:lobby-main`（右＝設定・役職一覧）；`layout:lobby-host-hint`（ホストのみ） | `cap:host` → 同票設定・開始（`layout:lobby-main`） | [`LobbyView`](../apps/web/src/views/LobbyView.tsx) |
-| `match/night` `match/day` `match/vote` | `layout:shell-header`；`layout:match-ul`（役職デック）；`layout:match-stage`（中央）；`layout:match-lr`（私人メモ）；`layout:match-ll` は **常に off**（チャットは [scope](scope.md) 外） | `cap:host`・`cap:alive-action` → `layout:match-stage`；`cap:role-divine` → `layout:match-lr` | [`MatchView`](../apps/web/src/views/MatchView.tsx) |
+| `lobby` | `layout:shell-header`（退室と同じ行に開始）；`layout:lobby-aside`（左＝参加者）；`layout:lobby-main`（右＝設定・役職一覧） | `cap:host` → 同票設定（`layout:lobby-main`）と開始（`layout:shell-header`）。部屋にいる署名済み参加者は全員 on | [`LobbyView`](../apps/web/src/views/LobbyView.tsx) + [`RoomShell`](../apps/web/src/views/RoomShell.tsx) |
+| `match/night` `match/day` `match/vote` | `layout:shell-header`；`layout:match-ul`（左：自分の役職、プレイヤーと役職デックを同一セクション）；`layout:match-stage`（中央：進行・操作）；`layout:match-lr`（私人メモ、内容があるとき）；`layout:match-ll` は **常に off**（チャットは [scope](scope.md) 外） | `cap:host`・`cap:alive-action` → `layout:match-stage`；`cap:role-divine` → `layout:match-lr`。進行ボタンは参加者全員に出す | [`MatchView`](../apps/web/src/views/MatchView.tsx) |
 | `results` | `layout:shell-header`；`layout:results-main` | — | [`ResultsView`](../apps/web/src/views/ResultsView.tsx) |
 
 cap:* の配置スロット正本: [`CAPABILITY_LAYOUT_SLOTS`](../apps/web/src/presentation/types.ts)。
@@ -67,11 +67,11 @@ cap:* の配置スロット正本: [`CAPABILITY_LAYOUT_SLOTS`](../apps/web/src/p
 |----------------------------------------------------------------------------------------|------------|------|
 | 起動時 **Host** / **Join** の二択 | `entry` + `entryPath` + `layout:entry-path` / `layout:entry-host` / `layout:entry-join` | 表示名・色は Host/Join 共通（`layout:entry-profile`） |
 | ロビー **左**：参加者リスト | `layout:lobby-aside` + [`PlayerRoster`](../apps/web/src/views/PlayerRoster.tsx) | |
-| ロビー **右**：設定・役職・Start | `layout:lobby-main`（同票設定・役職グリッド・`cap:host` 開始） | Voting/Role Duration タイマーは [scope](scope.md) の予約のみで UI なし |
-| 対局 **左上**：役職デック（陣営枠色） | `layout:match-ul` + `role-deck`（`faction-village` / `faction-werewolf` 枠） | ランダム役は未実装（RulePack 固定一覧） |
+| ロビー **右**：設定・役職 | `layout:lobby-main`（同票設定・役職グリッド）。開始はヘッダの退室と同じ行 | Voting/Role Duration タイマーは [scope](scope.md) の予約のみで UI なし。待機中見出しは出さない |
+| 対局 **左**：自分の役職、プレイヤーと役職デック | `layout:match-ul`。自分の役職は最上段。プレイヤー名簿と `role-deck`（`faction-village` / `faction-werewolf` 枠）は同じセクション | ランダム役は未実装（RulePack 固定一覧） |
 | 対局 **左下**：チャット | `layout:match-ll` **常に false** | [scope](scope.md)：チャット・通話は実装しない |
-| 対局 **右下**：私人メモ・役職メモ | `layout:match-lr`（自分の役職・占い・公開イベントの記録） | 死者役職の自動メモは results/イベント redaction に委ねる |
-| 対局 **中央**：進行・操作 | `layout:match-stage`（フェーズ、名簿、提出状況、夜/投票 UI、`cap:host` 進行） | |
+| 対局 **右下**：私人メモ | `layout:match-lr`（占い・公開イベントの記録）。内容が無いときは出さない | 死者役職の自動メモは results/イベント redaction に委ねる |
+| 対局 **中央**：進行・操作 | `layout:match-stage`（フェーズ、提出状況、夜/投票 UI、`cap:host` 進行） | | |
 
 ```mermaid
 flowchart TB
@@ -149,7 +149,7 @@ type ScreenProjection =
 
 | Region ID | 意味 | 典型 guard（すべて AND） |
 |-----------|------|---------------------------|
-| `cap:host` | ホスト専用操作 | `uid !== null` ∧ `room.meta.hostPlayerId === uid` |
+| `cap:host` | 部屋操作（設定・開始・進行） | `uid !== null` ∧ `room !== null` |
 | `cap:role-divine` | 占い結果の本人表示 | `myRoleId` 復号済み ∧ 役職 `nightActionKind === 'divine'` |
 | `cap:alive-action` | 夜/投票の対象選択と提出 | `players[uid].isAlive` ∧ `room.status === 'playing'` ∧ `phase ∈ {night,vote}` ∧ （夜は core の `canActAtNight` 相当） |
 
@@ -157,7 +157,7 @@ Region と layout zone / View の対応:
 
 | Region | layout zone | UI ブロック |
 |--------|-------------|-------------|
-| `cap:host` | `layout:lobby-main`, `layout:match-stage` | ロビー: 同票設定・開始 / マッチ: フェーズ進行ボタン |
+| `cap:host` | `layout:shell-header`, `layout:lobby-main`, `layout:match-stage` | ロビー: 同票設定・開始 / マッチ: フェーズ進行ボタン |
 | `cap:role-divine` | `layout:match-lr` | `secrets/divine` snapshot → 占い結果（私人パネル） |
 | `cap:alive-action` | `layout:match-stage` | 対象 `select` + 夜提出 / 投票（提出の有効性は Rules + core が判定） |
 
@@ -165,7 +165,7 @@ Region と layout zone / View の対応:
 
 | Region | `on` となる条件 |
 |--------|------------------|
-| `cap:host` | `uid ≠ null` ∧ `room ≠ null` ∧ `room.meta.hostPlayerId === uid` |
+| `cap:host` | `uid ≠ null` ∧ `room ≠ null` |
 | `cap:role-divine` | `myRoleId` あり ∧ 役職 `nightActionKind === 'divine'` ∧ （`divineLatest` または `secrets/divine` 同期済み） |
 | `cap:alive-action` | `players` に `uid` 行あり ∧ `isAlive` ∧ `room.status === 'playing'` ∧ `phase ∈ {night, vote}` ∧ 夜は `canActAtNight(rulePack, day, settings, role)` |
 
@@ -227,13 +227,13 @@ flowchart LR
 | `SNAPSHOT_EVENTS` | Firestore | `recentEvents` | — | 結果テキスト（画面 ID は不変） |
 | `ROLE_DECRYPTED` | クライアント | `myRoleId` | `secrets/role` 読取 | `role-reveal` / night 可否 |
 | `DIVINE_UPDATED` | Firestore | `divineLatest` | `secrets/divine` | `cap:role-divine` |
-| `HOST_SET_TIE_POLICY` | ホスト | — | `settings.tieVotePolicy` | `lobby` 内 |
-| `HOST_START_GAME` | ホスト | `busy`, `myRoleId`? | 配役 secrets 書込, `sessionStorage` 配役, `status`→`playing`, `phase`→`night` | `lobby`→`match/night` |
+| `HOST_SET_TIE_POLICY` | 参加者 | — | `settings.tieVotePolicy` | `lobby` 内 |
+| `HOST_START_GAME` | 参加者 | `busy`, `myRoleId`? | 配役 secrets 書込, `sessionStorage` 配役, `status`→`playing`, `phase`→`night` | `lobby`→`match/night` |
 | `PLAYER_SUBMIT_NIGHT` | 生存者 | — | `players/{uid}.nightAction` | 同一 `match/night` |
 | `PLAYER_SUBMIT_VOTE` | 生存者 | — | `players/{uid}.voteTarget` | 同一 `match/vote` |
-| `HOST_ADVANCE` | ホスト | `busy`/`error` | transaction: core `advancePhase`, room/players/events 更新 | §1 TLA 表どおり |
+| `HOST_ADVANCE` | 参加者（配役がある端末） | `busy`/`error` | transaction: core `advancePhase`, room/players/events 更新 | §1 TLA 表どおり |
 | `OP_FAIL` | 各操作 | `error`, `busy` false | — | 画面 ID 不変 |
-| `LEAVE_ROOM` | プレイヤー（退室・トップへ戻る） | `joinedRoomId`→`null`、部屋セッション・`targetId`・`myRoleId` 等クリア | **Firestore `players` は削除しない**（再接続可）；`utsukemono:session:v1` と `utsukemono:assignments:{roomId}` を当該タブから削除 | いずれの画面からも `entry` |
+| `LEAVE_ROOM` | プレイヤー（退室） | `joinedRoomId`→`null`、部屋セッション・`targetId`・`myRoleId` 等クリア | **Firestore `players` は削除しない**（再接続可）；`utsukemono:session:v1` と `utsukemono:assignments:{roomId}` を当該タブから削除 | いずれの画面からも `entry` |
 
 #### `AUTH_READY` 後の部屋セッション復帰
 
@@ -297,7 +297,7 @@ stateDiagram-v2
   lobby --> match: HOST_START_GAME
   entry --> lobby: 同上（snapshot 後）
 
-  results --> entry: LEAVE_ROOM\n[トップへ戻る]
+  results --> entry: LEAVE_ROOM\n[退室]
 
   note right of in_room_sync
     joinedRoomId ≠ null ∧ room === null
@@ -380,8 +380,8 @@ Session-only（Record invariant の外）:
 | Guard ID | 条件 | 推奨 UI 意味 | 現行（`InRoomView` + copy） |
 |----------|------|--------------|---------------------------|
 | `G:in_room_no_room` | `joinedRoomId ≠ null` ∧ `room === null`（`roomListenState` 未設定のフォールバック） | 接続不能 | [`InRoomView`](../apps/web/src/views/InRoomView.tsx) + [`formatGuardMessage`](../apps/web/src/copy/guardMessages.ts)；ヘッダに部屋コード・退室 |
-| `G:auth_pending` | `joinedRoomId ≠ null` ∧ `uid === null` | 認証待ち | 同上（カード内「トップへ戻る」は出さない — §4.0.1） |
-| `G:playing_null_phase` | `status=playing` ∧ `phase=null` | データ破損・競合 | 同上 + カード内「トップへ戻る」 |
+| `G:auth_pending` | `joinedRoomId ≠ null` ∧ `uid === null` | 認証待ち | 同上（退出はヘッダ **退室**） |
+| `G:playing_null_phase` | `status=playing` ∧ `phase=null` | データ破損・競合 | 同上（退出はヘッダ **退室**） |
 | `G:waiting_has_phase` | `status=waiting` ∧ `phase≠null` | 同上 | 同上 |
 | `G:finished_has_phase` | `status=finished` ∧ `phase≠null` | 同上（TLA: `Inv_FinishedPhaseNull` 違反） | 同上 |
 
@@ -389,12 +389,11 @@ Session-only（Record invariant の外）:
 
 | Guard / 画面 | 主操作 | `LEAVE_ROOM` 効果 |
 |----------------|--------|-------------------|
-| `lobby` / `match/*` ヘッダ | **退室** | Session + `utsukemono:session:v1` + 当該 `assignments` クリア → `entry` |
-| `results` | **トップへ戻る** | 同上 |
-| `G:in_room_no_room_missing` / `G:playing_null_phase` / `G:waiting_has_phase` / `G:finished_has_phase` / `G:in_room_no_room` | カード内 **トップへ戻る**（ヘッダ **退室** も可） | 同上 |
-| `G:in_room_no_room_loading` / `G:auth_pending` | 待機文言のみ（カード内「トップへ戻る」**なし**） | ヘッダ **退室** のみ → `entry` |
-| `G:host_no_assignments` | ホスト ∧ `room.status === playing` ∧ `utsukemono:assignments:{roomId}` 欠落 | 進行ボタン無効＋専用文言（ロビー待機中は未設定が正常のため対象外） | `warn` 帯＋`HOST_ADVANCE` で同一文言 |
-| `G:host_not_host` | 非ホストが進行 API を叩く | Rules で拒否 | ボタン非表示 |
+| `lobby` / `match/*` / `results` ヘッダ | **退室** | Session + `utsukemono:session:v1` + 当該 `assignments` クリア → `entry` |
+| `G:in_room_no_room_missing` / `G:playing_null_phase` / `G:waiting_has_phase` / `G:finished_has_phase` / `G:in_room_no_room` | ヘッダ **退室** | 同上 |
+| `G:in_room_no_room_loading` / `G:auth_pending` | 待機文言のみ | ヘッダ **退室** のみ → `entry` |
+| `G:host_no_assignments` | `room.status === playing` ∧ `utsukemono:assignments:{roomId}` 欠落 | 進行ボタン無効（ロビー待機中は未設定が正常のため対象外） | 進行ボタン `disabled`。実行時は `HOST_ADVANCE` で同一文言 |
+| `G:host_not_host` | 部屋にいないユーザーが進行 API を叩く | Rules で拒否 | ボタンは参加者画面に出す |
 | `G:advance_busy` | `busy` ∧ 進行中 | 二重提交防止 | ボタン `disabled` |
 
 ### 4.1 Extended state: `joinedRoomId ∧ room === null`
@@ -404,7 +403,7 @@ Session-only（Record invariant の外）:
 | 部分状態 | 判定 | 推奨遷移先 UI |
 |----------|------|----------------|
 | 初回 snapshot 待ち | `joinedRoomId` 直後、unsubscribe 前 | `room_loading`（スピナー + 部屋コード表示） |
-| 部屋ドキュメントなし | snapshot で `exists() === false` | `room_missing`（エラー + `entry` へ戻る） |
+| 部屋ドキュメントなし | snapshot で `exists() === false` | `room_missing`（エラー。退出はヘッダ **退室**） |
 | リスナー切断 | アプリ bug / 権限 | `room_error` |
 
 提案 `deriveScreenId` 拡張:
@@ -436,13 +435,12 @@ Copy 層と View が **誰に何を見せるか** の契約。正本は [`apps/w
 | 夜解決・投票集計（公開イベント） | `events` ペイロード | 部屋参加者 | [`formatGameEvents`](../apps/web/src/copy/formatGameEvents.ts) — core [`redactEventsForPublic`](../packages/core/src/game/eventsPublic.ts) で占い結果を除去（`copy.test` 参照） |
 | 勝者陣営 | `room.winner` | 部屋参加者 | [`formatWinnerFactionLabel`](../apps/web/src/copy/formatRoleCopy.ts) |
 | ルール上の役職一覧（配役前） | `rulePack` | ロビー参加者 | [`LobbyView`](../apps/web/src/views/LobbyView.tsx) の role-grid（**実際の誰が何役かではない**） |
-| 全員の配役（平文） | Host `sessionStorage` | ゲームを開始したホスト端末のみ | Firestore 非公開；`HOST_ADVANCE` で必須 |
+| 全員の配役（平文） | 開始した端末の `sessionStorage` | ゲームを開始した端末のみ | Firestore 非公開；`HOST_ADVANCE` で必須 |
 | 部屋コード | Session `joinedRoomId` | 参加者 | [`RoomShell`](../apps/web/src/views/RoomShell.tsx) ヘッダ（UID は表示しない） |
 | 非法合成・接続異常 | Presentation guard | 参加者 | [`formatGuardMessage`](../apps/web/src/copy/guardMessages.ts) |
 | ホスト進行不可用 | assignments 欠落（playing） | ホスト | [`HOST_NO_ASSIGNMENTS_MSG`](../apps/web/src/views/constants.ts)（`warn` 帯） |
-| ホストの端末責務（開始・進行） | — | ホスト（ロビー） | [`HOST_TAB_HINT_MSG`](../apps/web/src/views/constants.ts)（`host-hint` 常設） |
 
-**参加型ホスト:** ホストも `players` の一員として役職確認・夜行動・投票提出ができる（他タブ可）。`HOST_START_GAME` と `HOST_ADVANCE` だけが当該タブの `utsukemono:assignments:{roomId}` を要求する。
+**参加者の操作揃え:** 部屋に入った人は同じロビー設定・開始・進行ボタンを見る。`HOST_START_GAME` は開始した端末に配役を残し、`HOST_ADVANCE` はその `utsukemono:assignments:{roomId}` を要求する。
 
 ## 6. `sessionStorage` 仕様（契約）
 

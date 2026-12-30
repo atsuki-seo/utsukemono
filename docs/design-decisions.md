@@ -6,7 +6,7 @@
 
 **Why:** 複数クライアントが同時にフェーズを進めないよう、ホスト権威の更新を直列化する。
 
-**採用:** `progress.version` 楽観ロック。ホストだけが `rooms/{id}` を更新し、進行ごとに version を増やす。監査用の `events` ハッシュ鎖は並行して追記する。
+**採用:** `progress.version` 楽観ロック。部屋の参加者なら誰でも `rooms/{id}` を更新でき、進行ごとに version を増やす。監査用の `events` ハッシュ鎖は並行して追記する。
 
 **Why not `events` 連番だけで進行するか:** 夜解決とフェーズ遷移を一括で書くたびに「最終 eventId と一致するときだけ追記」を Rules で厳密にすると、ホストのバッチ更新と整合が重い。監査は events、直列化は version の方が実装と運用が分かれる。
 
@@ -38,6 +38,6 @@
 
 **Why:** ホスト操作の履歴を後からたどり、改ざんに気づく材料を残す（完全な非改ざん証明ではない）。
 
-**採用:** `events/{eventId}` に `prevHash` と `hash = SHA-256(prevHash + canonical(payload))`。ホストのみ create、update/delete 不可。
+**採用:** `events/{eventId}` に `prevHash` と `hash = SHA-256(prevHash + canonical(payload))`。部屋の参加者のみ create、update/delete 不可。
 
 **Why not サーバー側検証か:** Cloud Functions を使わない拘束（[scope.md](scope.md)）のため、検証はクライアントのベストエフォートに留める。
